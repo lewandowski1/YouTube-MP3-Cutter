@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>YouTube MP3 Cutter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="20" height="20">
+    <h1>YouTube MP3 Cutter</h1>
+    <span id="version" class="version" title="Extension version"></span>
+    <button id="popout" type="button" class="icon-button" title="Pop out into its own window" aria-label="Pop out into its own window">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"
+              fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section id="video" class="video" hidden>
+    <div id="video-title" class="video-title"></div>
+    <div id="video-meta" class="hint"></div>
+  </section>
+
+  <form id="form" novalidate>
+    <div id="url-field" class="field" hidden>
+      <label for="url">YouTube link</label>
+      <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" autocomplete="off">
+    </div>
+
+    <div class="times">
+      <div class="field">
+        <label for="start">Start</label>
+        <div class="input-row">
+          <input id="start" class="time" type="text" placeholder="0:00" spellcheck="false" autocomplete="off">
+          <button type="button" class="now" data-target="start" title="Use the video's current time">Now</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="end">End</label>
+        <div class="input-row">
+          <input id="end" class="time" type="text" placeholder="end" spellcheck="false" autocomplete="off">
+          <button type="button" class="now" data-target="end" title="Use the video's current time">Now</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="clip-hint" class="hint" aria-live="polite"></div>
+
+    <div class="segmented formats" role="radiogroup" aria-label="Format">
+      <label><input type="radio" name="format" value="mp3" checked><span>MP3 audio</span></label>
+      <label><input type="radio" name="format" value="mp4"><span>MP4 video</span></label>
+      <label title="Animated GIF, without sound"><input type="radio" name="format" value="gif"><span>GIF</span></label>
+    </div>
+
+    <button id="download" type="submit" class="primary">Download MP3</button>
+  </form>
+
+  <section id="job" class="job" hidden aria-live="polite">
+    <div class="job-head">
+      <span id="job-label"></span>
+      <button id="cancel" type="button" class="link">Cancel</button>
+    </div>
+    <div id="bar" class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+    <div id="job-detail" class="hint"></div>
+    <button id="reveal" type="button" class="link" hidden>Show in folder</button>
+  </section>
+
+  <section class="settings">
+    <label class="setting">
+      <input id="player-buttons" type="checkbox" role="switch">
+      <span class="switch" aria-hidden="true"></span>
+      <span>Start/End buttons on the YouTube player</span>
+    </label>
+    <div id="player-options" class="player-options" hidden>
+      <div class="segmented positions" role="radiogroup" aria-label="Where the buttons go">
+        <label title="Above the timeline, shown with YouTube's controls"><input type="radio" name="position" value="video"><span>On video</span></label>
+        <label title="In YouTube's control bar, next to its buttons"><input type="radio" name="position" value="bar" checked><span>In bar</span></label>
+        <label title="Under the player, always visible"><input type="radio" name="position" value="below"><span>Below video</span></label>
+      </div>
+      <label class="setting" title="Off: the arrows that move Start and End by 0.1 s are always shown">
+        <input id="arrows-on-hover" type="checkbox" role="switch" checked>
+        <span class="switch" aria-hidden="true"></span>
+        <span>Show the ‹ › arrows only on hover</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="links">
+    <a id="donate" class="link-btn primary" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      Support the creator
+    </a>
+    <a id="website" class="link-btn" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14a8.2 8.2 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.08 16zm2.95-8H5.08a7.99 7.99 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14a16.5 16.5 0 0 0 0-4h3.38a8.2 8.2 0 0 1 0 4h-3.38z"/></svg>
+      Visit creator website
+    </a>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

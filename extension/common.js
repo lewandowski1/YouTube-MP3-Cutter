@@ -1,0 +1,77 @@
+export const HOST = 'com.youtubecutter.host';
+
+// Settings in chrome.storage.local, with the values used until someone changes them.
+// Pass this to chrome.storage.local.get() to get every setting with its default filled in.
+export const SETTINGS = {
+  format: 'mp3',            // the popup's MP3/MP4/GIF switch (the player's Download asks each time)
+  playerButtons: true,      // Start/End/Download buttons on the YouTube player
+  buttonsPosition: 'bar',   // 'video', 'bar' or 'below'
+  arrowsOnHover: true,      // the ‹ › next to Start and End only show while pointed at
+};
+
+// Accepts 83, 83.5, 1:23, 1:23.5, 1:02:03, 1,5 (comma decimals) and 1h2m3s / 2m / 90s.
+// Returns seconds, null for empty input, or NaN if it can't be parsed.
+export function parseTime(text) {
+  const s = String(text ?? '').trim().toLowerCase().replace(',', '.');
+  if (!s) return null;
+
+  const units = s.match(/^(?:(\d+(?:\.\d+)?)h)?\s*(?:(\d+(?:\.\d+)?)m)?\s*(?:(\d+(?:\.\d+)?)s)?$/);
+  if (units && /[hms]$/.test(s)) {
+    return (+units[1] || 0) * 3600 + (+units[2] || 0) * 60 + (+units[3] || 0);
+  }
+
+  const parts = s.split(':');
+  const valid = parts.length <= 3 && parts.every((p, i) =>
+    (i === parts.length - 1 ? /^\d+(\.\d+)?$/ : /^\d+$/).test(p));
+  if (!valid) return NaN;
+  return parts.reduce((total, p) => total * 60 + parseFloat(p), 0);
+}
+
+// 83.46 -> "1:23.5", 3723 -> "1:02:03"
+export function formatTime(seconds) {
+  const tenths = Math.round(seconds * 10);
+  const whole = Math.floor(tenths / 10);
+  const frac = tenths % 10;
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor(whole / 60) % 60;
+  const sec = String(whole % 60).padStart(2, '0') + (frac ? `.${frac}` : '');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+export function videoIdFromUrl(href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') {
+    id = url.pathname.split('/')[1];
+  } else if (host === 'youtube.com') {
+    id = url.pathname === '/watch'
+      ? url.searchParams.get('v')
+      : url.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/)?.[1];
+  }
+  return /^[\w-]{11}$/.test(id ?? '') ? id : null;
+}
+
+// The helper's files, written the way this computer writes paths: host\install.ps1 sets it up on
+// Windows, host/install.sh on a Mac or Linux.
+const WINDOWS = /^win/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? '');
+const hostFile = (name) => (WINDOWS ? `host\\${name}` : `host/${name}`);
+export const INSTALLER = hostFile(WINDOWS ? 'install.ps1' : 'install.sh');
+
+export function friendlyError(message = '') {
+  if (/host not found/i.test(message)) {
+    return `The helper app isn't installed. Run ${INSTALLER} (see README), then try again.`;
+  }
+  if (/forbidden/i.test(message)) {
+    return `The helper app is registered for a different extension. Re-run ${INSTALLER}.`;
+  }
+  if (/exited|communicating/i.test(message)) {
+    return `The helper app stopped unexpectedly. Details are in ${hostFile('host.log')}.`;
+  }
+  return message || 'Something went wrong.';
+}

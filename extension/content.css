@@ -1,0 +1,589 @@
+/* Player buttons and the clip band on the progress bar. Everything is prefixed .ymc-
+   so it can't clash with YouTube's own styles. Where the buttons go depends on the
+   popup's Position setting (.ymc-video, .ymc-bar or .ymc-below, see mount() in content.js);
+   in the first two they sit inside YouTube's controls and fade in and out with them. */
+
+.ymc-root {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: #fff;
+  font: 500 13px/1 Roboto, Arial, sans-serif;
+}
+
+/* On the video: floating just above the timeline. */
+.ymc-root.ymc-video {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  z-index: 70;
+}
+
+/* In the control bar: one row between YouTube's left and right button groups. YouTube's left
+   group gives up space first (it's the one that shrinks), so its chapter title gets cut short. */
+.ymc-root.ymc-bar {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-self: center;
+  min-width: 0;
+  margin: 0 8px;
+}
+
+/* Notes like "MP4 saved" float above the timeline instead of taking room from YouTube's own
+   controls (its time display would get cut off), and the buttons are a little more compact. */
+.ymc-root.ymc-bar {
+  position: relative;
+  gap: 4px;
+}
+
+.ymc-root.ymc-bar .ymc-nudge {
+  width: 22px;
+  font-size: 18px;
+}
+
+.ymc-root.ymc-bar .ymc-download {
+  padding: 0 12px;
+}
+
+.ymc-root.ymc-bar .ymc-pick {
+  padding: 0 9px;
+}
+
+.ymc-root.ymc-bar .ymc-pick-cancel {
+  padding: 0 9px 0 7px;
+}
+
+.ymc-root.ymc-bar .ymc-status {
+  position: absolute;
+  bottom: calc(100% + 26px);
+  left: 0;
+  max-width: 360px;
+}
+
+/* Below the video: on the page itself, so it follows YouTube's light or dark theme. */
+.ymc-root.ymc-below {
+  margin: 12px 0 0;
+  color: #0f0f0f;
+  font-size: 14px;
+}
+
+html[dark] .ymc-root.ymc-below {
+  color: #f1f1f1;
+}
+
+.ymc-root.ymc-below .ymc-mark,
+.ymc-root.ymc-below .ymc-status {
+  background: rgba(0, 0, 0, 0.05);
+  backdrop-filter: none;
+}
+
+html[dark] .ymc-root.ymc-below .ymc-mark,
+html[dark] .ymc-root.ymc-below .ymc-status {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ymc-root.ymc-below button:not(.ymc-download):not(.ymc-pick):hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+html[dark] .ymc-root.ymc-below button:not(.ymc-download):not(.ymc-pick):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ymc-root.ymc-below button:focus-visible {
+  outline-color: currentColor;
+}
+
+.ymc-root[hidden],
+.ymc-band[hidden],
+.ymc-handle[hidden],
+.ad-showing .ymc-root,
+.ad-showing .ymc-band,
+.ad-showing .ymc-handle {
+  display: none !important;
+}
+
+.ymc-mark,
+.ymc-root .ymc-download,
+.ymc-status {
+  height: 32px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+}
+
+.ymc-mark {
+  display: flex;
+  overflow: hidden;
+  padding: 0 8px;
+  transition: padding 0.15s ease;
+}
+
+/* The arrows on each side of Start and End: folded away until the pointer is on the group
+   (or a keyboard user tabs into it), then they slide out and take the place of the padding. */
+.ymc-wing {
+  display: flex;
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: width 0.15s ease, opacity 0.15s ease;
+}
+
+.ymc-mark:hover,
+.ymc-mark:focus-within {
+  padding: 0;
+}
+
+.ymc-mark:hover .ymc-wing,
+.ymc-mark:focus-within .ymc-wing {
+  width: 28px; /* the arrow */
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ymc-root.ymc-bar .ymc-mark:hover .ymc-wing,
+.ymc-root.ymc-bar .ymc-mark:focus-within .ymc-wing {
+  width: 22px;
+}
+
+/* The popup's "Show the arrows only on hover" is off: always out. */
+.ymc-root.ymc-arrows-always .ymc-mark {
+  padding: 0;
+}
+
+.ymc-root.ymc-arrows-always .ymc-wing {
+  width: 28px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ymc-root.ymc-bar.ymc-arrows-always .ymc-wing {
+  width: 22px;
+}
+
+.ymc-root button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ymc-root button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ymc-root button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.ymc-root button:disabled {
+  cursor: default;
+}
+
+/* .ymc-root prefixes below outrank the `all: unset` reset above. */
+.ymc-root .ymc-nudge {
+  flex: none;
+  width: 28px;
+  font-size: 20px;
+  opacity: 0.85;
+}
+
+.ymc-root .ymc-set {
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Not set yet: follows the video's current time. */
+.ymc-root .ymc-set.live {
+  opacity: 0.7;
+}
+
+.ymc-root .ymc-lock {
+  padding: 0 2px 0 4px;
+  color: #ffd60a;
+}
+
+.ymc-root button[hidden] {
+  display: none;
+}
+
+.ymc-root .ymc-download {
+  padding: 0 14px;
+  background: rgba(214, 40, 40, 0.92);
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ymc-root .ymc-download:hover:not(:disabled) {
+  background: #e5484d;
+}
+
+/* Download, the choice and the "Downloaded" tooltip. */
+.ymc-action {
+  position: relative;
+  display: flex;
+}
+
+/* While a download runs: a spinner and what it's doing, and the button fills up from the left
+   with the progress (--progress, set by content.js). Before the percentage is known, a light
+   sweeps across it instead. */
+.ymc-root .ymc-download.busy {
+  gap: 7px;
+  padding-left: 11px;
+  cursor: progress;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24) 0 var(--progress), transparent var(--progress)),
+    rgba(214, 40, 40, 0.92);
+}
+
+.ymc-root .ymc-download.busy:not(.determinate) {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent) -70% 0 / 40% 100% no-repeat,
+    rgba(214, 40, 40, 0.92);
+  animation: ymc-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes ymc-sweep {
+  to { background-position: 170% 0, 0 0; }
+}
+
+.ymc-spinner {
+  display: none;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: ymc-spin 0.8s linear infinite;
+}
+
+.busy > .ymc-spinner {
+  display: block;
+}
+
+@keyframes ymc-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* "✓ Downloaded" and the file's name, just above the Download button for a few seconds after
+   it's saved. In the control bar it clears the timeline, and below the video it goes underneath
+   instead, so it doesn't cover the player. */
+.ymc-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(28, 28, 28, 0.94);
+  color: #fff;
+  font: 400 12px/1.25 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: ymc-tip-in 180ms ease-out;
+}
+
+.ymc-tip[hidden] {
+  display: none;
+}
+
+.ymc-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top-color: rgba(28, 28, 28, 0.94);
+}
+
+@keyframes ymc-tip-in {
+  from { opacity: 0; transform: translate(-50%, 4px); }
+}
+
+.ymc-tip-title {
+  color: #a8e6b0;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.ymc-tip-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ymc-root.ymc-bar .ymc-tip {
+  bottom: calc(100% + 26px);
+}
+
+.ymc-root.ymc-below .ymc-tip {
+  top: calc(100% + 10px);
+  bottom: auto;
+}
+
+.ymc-root.ymc-below .ymc-tip::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: rgba(28, 28, 28, 0.94);
+}
+
+/* The badge in the player's top-right corner, while YouTube's controls (and so these buttons)
+   are hidden: the download's progress, then that it was saved. It fades with the controls. */
+.ymc-corner {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font: 500 13px/1 Roboto, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+#movie_player.ytp-autohide .ymc-corner {
+  opacity: 1;
+}
+
+.ymc-corner[hidden] {
+  display: none;
+}
+
+.ymc-corner-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ymc-corner.ok {
+  color: #a8e6b0;
+}
+
+.ymc-corner.error {
+  color: #ffb4ab;
+}
+
+/* After Download: MP3 | MP4 | × in the same red pill. */
+.ymc-root .ymc-choice {
+  display: flex;
+  height: 32px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(214, 40, 40, 0.92);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ymc-root .ymc-choice[hidden] {
+  display: none;
+}
+
+.ymc-root .ymc-pick {
+  padding: 0 12px;
+}
+
+.ymc-root .ymc-pick + .ymc-pick {
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.ymc-root .ymc-pick-cancel {
+  padding: 0 11px 0 9px;
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.ymc-root .ymc-pick:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ymc-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 360px;
+  padding: 0 12px;
+  overflow: hidden;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ymc-status:empty {
+  display: none;
+}
+
+.ymc-status.error {
+  color: #ffb4ab;
+}
+
+.ymc-status.ok {
+  color: #a8e6b0;
+}
+
+/* Below the video in YouTube's light theme: colors that read on a light page. */
+html:not([dark]) .ymc-root.ymc-below .ymc-lock {
+  color: #b78600;
+}
+
+html:not([dark]) .ymc-root.ymc-below .ymc-status.error {
+  color: #c5221f;
+}
+
+html:not([dark]) .ymc-root.ymc-below .ymc-status.ok {
+  color: #188038;
+}
+
+/* The selected clip on the progress bar. Its z-index puts it above YouTube's markers layer (40)
+   so it can be grabbed, and below the playhead (43) so YouTube's own scrubbing still works
+   inside the clip. The handles go above the playhead: right after setting End the playhead sits
+   exactly on the end handle, and the handle should win there. */
+.ymc-band {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  z-index: 41;
+  border-radius: 2px;
+  background: rgba(255, 214, 10, 0.4);
+  cursor: grab;
+  touch-action: none;
+}
+
+.ymc-band.dragging {
+  cursor: grabbing;
+}
+
+/* The handles sit just outside the band so both stay grabbable on a very short clip. */
+.ymc-handle {
+  position: absolute;
+  top: 50%;
+  z-index: 44;
+  width: 8px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 3px;
+  background: #ffd60a;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+}
+
+/* A bigger hit area than the visible handle. */
+.ymc-handle::before {
+  content: "";
+  position: absolute;
+  inset: -6px -5px;
+}
+
+/* While dragging the band: the time being set and how fine the steps are, just above the
+   pointer. Positioned by content.js inside the player, so it also shows in fullscreen. */
+.ymc-scrub {
+  position: absolute;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font: 500 16px/1.1 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.ymc-scrub-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.ymc-scrub-hint {
+  color: #ffd60a;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.ymc-scrub-hint:empty {
+  display: none;
+}
+
+/* While dragging the band: a dashed line across the player where each finer step size starts,
+   named just above it. The one the pointer is in turns yellow. content.js sets the left edge
+   and width to match the timeline, and each line's top. */
+.ymc-levels {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 79;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+  animation: ymc-levels-in 150ms ease-out;
+}
+
+@keyframes ymc-levels-in {
+  from { opacity: 0; }
+}
+
+.ymc-level {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.55);
+}
+
+.ymc-level-name {
+  position: absolute;
+  left: 0;
+  bottom: 3px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: rgba(255, 255, 255, 0.85);
+  font: 400 11px/1.3 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+}
+
+.ymc-level.current {
+  border-top: 1px solid #ffd60a;
+}
+
+.ymc-level.current .ymc-level-name {
+  color: #ffd60a;
+}
+
+/* YouTube's own timeline preview shows the time under the pointer, which a fine drag doesn't
+   follow, so it's hidden while the band is being dragged. */
+#movie_player.ymc-dragging .ytp-tooltip {
+  display: none !important;
+}
+
+/* Positioned by content.js with `left` at the clip's start/end. */
+.ymc-handle-start {
+  transform: translateX(-100%);
+}

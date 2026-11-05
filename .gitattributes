@@ -1,0 +1,7 @@
+* text=auto
+# Scripts that must keep their line endings wherever the repository is checked out
+*.sh text eol=lf
+*.bat text eol=crlf
+*.mp4 binary
+*.webp binary
+*.png binary

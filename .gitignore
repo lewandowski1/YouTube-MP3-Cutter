@@ -1,0 +1,9 @@
+# Made on each computer by host/install.ps1 or host/install.sh, with that computer's paths in them
+host/.venv/
+host/__pycache__/
+host/config.json
+host/host.log
+host/com.youtubecutter.host.json
+
+# Built by site/make-zip.ps1
+site/*.zip

@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube MP3 Cutter",
+  "version": "1.1.0",
+  "description": "Pick a start and end time on a YouTube video and save that part as an MP3 or MP4.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0O+A8YigSkoRZJDkL3nPjfYhpX/qR+thxAKOQesarHTGhkB9Pu7gHHSIZ9nwfwspLrJV/IwRVticgjLzmKm2wvhI4gbd3UtY3aF6LQUTdbsDATWi1Kfz2A4FBck232CrNIM4DJO8ZEY05BRsY9tFvhHQjhpf+8RAYL0YQZZRO9Gu7bvEhQoLDNJTUgyKmayPMqL+nldvW3m6oJBvYhIWbAt3dn7dTnbOX0cT4J5aeg8ow3nWzVT4c0TH7gOG+Q4Pxeu4nhbaEFUhv1o9Bgm7PzWyioPuU7qcelM8v5mypc+p4DK1aGho4AiBDIygYyVOr7l1uhYHxzrnI6BCfjvD2wIDAQAB",
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["player-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["common.js"],
+      "matches": ["https://www.youtube.com/*"]
+    }
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["nativeMessaging", "scripting", "storage", "notifications", "activeTab"],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://music.youtube.com/*"
+  ]
+}
