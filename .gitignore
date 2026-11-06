@@ -1,5 +1,6 @@
 # Made on each computer by host/install.ps1 or host/install.sh, with that computer's paths in them
 host/.venv/
+host/tools/
 host/__pycache__/
 host/config.json
 host/host.log

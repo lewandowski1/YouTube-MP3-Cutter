@@ -57,18 +57,24 @@ export function videoIdFromUrl(href) {
   return /^[\w-]{11}$/.test(id ?? '') ? id : null;
 }
 
-// The helper's files, written the way this computer writes paths: host\install.ps1 sets it up on
-// Windows, host/install.sh on a Mac or Linux.
-const WINDOWS = /^win/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? '');
+// The helper's files, written the way this computer writes paths.
+const PLATFORM = navigator.userAgentData?.platform ?? navigator.platform ?? '';
+const WINDOWS = /^win/i.test(PLATFORM);
+const MAC = /^mac/i.test(PLATFORM);
 const hostFile = (name) => (WINDOWS ? `host\\${name}` : `host/${name}`);
-export const INSTALLER = hostFile(WINDOWS ? 'install.ps1' : 'install.sh');
+
+// How to (re)install the helper: on Windows and on a Mac, a double-click file in the folder the
+// extension was unzipped into (it runs host\install.ps1 or host/install.sh); on Linux, the script.
+export const RUN_INSTALLER = WINDOWS || MAC
+  ? `double-click "Install helper (${WINDOWS ? 'Windows' : 'Mac'})" in the folder you unzipped`
+  : 'run bash host/install.sh';
 
 export function friendlyError(message = '') {
   if (/host not found/i.test(message)) {
-    return `The helper app isn't installed. Run ${INSTALLER} (see README), then try again.`;
+    return `The helper app isn't installed. To install it, ${RUN_INSTALLER}, then try again.`;
   }
   if (/forbidden/i.test(message)) {
-    return `The helper app is registered for a different extension. Re-run ${INSTALLER}.`;
+    return `The helper app is registered for a different extension. To fix it, ${RUN_INSTALLER} again.`;
   }
   if (/exited|communicating/i.test(message)) {
     return `The helper app stopped unexpectedly. Details are in ${hostFile('host.log')}.`;

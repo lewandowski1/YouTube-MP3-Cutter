@@ -12,18 +12,19 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) "youtube-mp3-cutter-$([guid]::NewG
 $package = Join-Path $stage 'youtube-mp3-cutter'
 New-Item -ItemType Directory -Path (Join-Path $package 'host') -Force | Out-Null
 
-# Only what a fresh install needs: no .venv, config.json, registered manifest or log.
+# Only what a fresh install needs: no .venv, tools, config.json, registered manifest or log.
 Copy-Item (Join-Path $root 'extension') $package -Recurse
-Copy-Item (Join-Path $root 'README.md') $package
-Copy-Item (Join-Path $root 'LICENSE') $package
+foreach ($file in 'README.md', 'LICENSE', 'Install helper (Windows).cmd') {
+    Copy-Item -LiteralPath (Join-Path $root $file) -Destination $package
+}
 foreach ($file in 'host.py', 'install.ps1', 'uninstall.ps1', 'run_host.bat') {
     Copy-Item (Join-Path $root "host\$file") (Join-Path $package 'host')
 }
 # The Mac and Linux scripts, with Unix line endings whatever an editor here saved them with:
 # a "\r" at the end of "#!/bin/sh" stops a script from running at all.
-foreach ($file in 'install.sh', 'uninstall.sh', 'run_host.sh') {
-    $text = [IO.File]::ReadAllText((Join-Path $root "host\$file")) -replace "`r`n", "`n"
-    [IO.File]::WriteAllText((Join-Path $package "host\$file"), $text, (New-Object Text.UTF8Encoding($false)))
+foreach ($file in 'Install helper (Mac).command', 'host\install.sh', 'host\uninstall.sh', 'host\run_host.sh') {
+    $text = [IO.File]::ReadAllText((Join-Path $root $file)) -replace "`r`n", "`n"
+    [IO.File]::WriteAllText((Join-Path $package $file), $text, (New-Object Text.UTF8Encoding($false)))
 }
 
 $zip = Join-Path $PSScriptRoot 'youtube-mp3-cutter.zip'
@@ -40,6 +41,34 @@ try {
     $archive.Dispose()
 }
 Remove-Item $stage -Recurse -Force
+
+# Marks the Mac and Linux scripts as executable, so "Install helper (Mac).command" can be
+# double-clicked. Unzip tools (the Mac's included) read a file's Unix permissions only from an
+# entry marked as made on Unix, and .NET here marks every entry as made on Windows, so both are set
+# in the zip's central directory: one record per file, after the file data, that lists them all.
+$bytes = [IO.File]::ReadAllBytes($zip)
+$end = $bytes.Length - 22  # the end-of-central-directory record (this zip has no comment)
+if ([BitConverter]::ToUInt32($bytes, $end) -ne 0x06054b50) { throw "Unexpected zip layout in $zip." }
+$count = [BitConverter]::ToUInt16($bytes, $end + 10)
+$offset = [BitConverter]::ToUInt32($bytes, $end + 16)
+for ($i = 0; $i -lt $count; $i++) {
+    if ([BitConverter]::ToUInt32($bytes, $offset) -ne 0x02014b50) { throw "Unexpected zip layout in $zip." }
+    $nameLength = [BitConverter]::ToUInt16($bytes, $offset + 28)
+    $extraLength = [BitConverter]::ToUInt16($bytes, $offset + 30)
+    $commentLength = [BitConverter]::ToUInt16($bytes, $offset + 32)
+    $name = [Text.Encoding]::UTF8.GetString($bytes, $offset + 46, $nameLength)
+    if ($name -match '\.(command|sh)$') {
+        $bytes[$offset + 5] = 3  # "version made by", high byte: Unix
+        # External attributes: a regular file with rwxr-xr-x (0100755 = 0x81ED) in the upper two
+        # bytes, little-endian.
+        $bytes[$offset + 38] = 0
+        $bytes[$offset + 39] = 0
+        $bytes[$offset + 40] = 0xED
+        $bytes[$offset + 41] = 0x81
+    }
+    $offset += 46 + $nameLength + $extraLength + $commentLength
+}
+[IO.File]::WriteAllBytes($zip, $bytes)
 
 # Keep the version (the one the popup shows) and size under the download button in step.
 $version = (Get-Content (Join-Path $root 'extension\manifest.json') -Raw | ConvertFrom-Json).version

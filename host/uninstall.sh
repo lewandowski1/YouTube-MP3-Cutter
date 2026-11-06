@@ -1,6 +1,6 @@
 #!/bin/bash
-# Unregisters the helper from Chrome. ffmpeg and the .venv folder are left in place;
-# delete the project folder (and `brew uninstall ffmpeg`) to remove everything.
+# Unregisters the helper from Chrome. Its Python, ffmpeg and Deno are all inside this folder
+# (in .venv and tools): delete the folder you unzipped to remove everything.
 #
 #   bash host/uninstall.sh
 

@@ -1,110 +1,75 @@
 #!/bin/bash
-# Sets up the helper app that the YouTube MP3 Cutter extension uses to download and cut audio,
-# on a Mac (or Linux). Safe to re-run: it also updates yt-dlp, which needs updating whenever
-# YouTube changes something.
+# Sets up the helper app that the YouTube MP3 Cutter extension uses to download and cut clips, on a
+# Mac (or Linux). On a Mac, double-click "Install helper (Mac).command" in the folder above to run
+# it; or, in Terminal:
 #
-#   bash host/install.sh
+#   bash host/install.sh [--no-open]
 #
-# On a Mac, anything missing (Python 3.10+, ffmpeg, Deno) is installed with Homebrew.
-# (Written for the bash 3.2 that comes with macOS.)
+# Everything the helper needs goes into this folder: uv (which fetches the rest), its own Python,
+# yt-dlp, ffmpeg and Deno. Nothing has to be installed first (no Homebrew), and it needs no password.
+# Safe to re-run: it also updates yt-dlp, which needs updating whenever YouTube changes something.
+# On a Mac it ends by showing the extension folder and opening Chrome's extensions page, unless
+# --no-open is given. (Written for the bash 3.2 that comes with macOS.)
 
-set -e
+set -e -o pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+tools="$here/tools"
 host_name=com.youtubecutter.host
 extension_id=fkhbpcchgimkomopejfdihjokdmkafpn  # fixed by the "key" in extension/manifest.json
 system=$(uname -s)
 
 fail() {
-    printf '\n%s\n' "$*" >&2
+    printf '\nInstalling the helper failed: %s\n' "$*" >&2
     exit 1
 }
 
-# Homebrew, even when it isn't on this shell's PATH yet (right after installing it).
-brew=$(command -v brew 2>/dev/null || true)
-for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-    if [ -z "$brew" ] && [ -x "$candidate" ]; then brew=$candidate; fi
-done
-brew_bin=
-if [ -n "$brew" ]; then brew_bin="$("$brew" --prefix)/bin"; fi
+echo '[1/4] uv (it fetches Python and the rest)'
+uv="$tools/uv/uv"
+if [ ! -x "$uv" ]; then
+    case "$system-$(uname -m)" in
+        Darwin-arm64) target=aarch64-apple-darwin ;;
+        Darwin-x86_64) target=x86_64-apple-darwin ;;
+        Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
+        Linux-aarch64 | Linux-arm64) target=aarch64-unknown-linux-gnu ;;
+        *) fail "there's no helper for this kind of computer ($system $(uname -m))." ;;
+    esac
+    mkdir -p "$tools/uv"
+    curl -fsSL "https://github.com/astral-sh/uv/releases/latest/download/uv-$target.tar.gz" |
+        tar -xzf - -C "$tools/uv" --strip-components 1 ||
+        fail 'downloading uv failed. Check the internet connection, then run this again.'
+    [ -x "$uv" ] || fail "uv wasn't in the download."
+fi
 
-# Installs a Homebrew package, or explains how to get it where there's no Homebrew.
-need() {
-    package=$1
-    linux_hint=$2
-    if [ -n "$brew" ]; then
-        "$brew" install "$package" || fail "Installing $package with Homebrew failed."
-    elif [ "$system" = Darwin ]; then
-        fail "This needs $package, which is installed with Homebrew. Install Homebrew from https://brew.sh, then run this script again."
-    else
-        fail "Please install $linux_hint, then run this script again."
-    fi
-}
+# Python goes in this folder too, and uv keeps no download cache, so nothing is left elsewhere.
+export UV_PYTHON_INSTALL_DIR="$tools/python"
+export UV_PYTHON_PREFERENCE=only-managed
+export UV_NO_CACHE=1
 
-# The first of these commands that exists, on PATH or in Homebrew's folder.
-find_command() {
-    for name in "$@"; do
-        found=$(command -v "$name" 2>/dev/null || true)
-        if [ -z "$found" ] && [ -n "$brew_bin" ] && [ -x "$brew_bin/$name" ]; then found="$brew_bin/$name"; fi
-        if [ -n "$found" ]; then
-            printf '%s\n' "$found"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# A Python 3.10 or newer. The python3 that comes with macOS (/usr/bin/python3) is older,
-# and running it without Apple's developer tools pops up an install dialog, so it's skipped.
-find_python() {
-    for name in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
-        for path in "$(command -v "$name" 2>/dev/null || true)" "${brew_bin:+$brew_bin/$name}"; do
-            if [ -z "$path" ] || [ ! -x "$path" ]; then continue; fi
-            if [ "$system" = Darwin ] && [ "$path" = /usr/bin/python3 ]; then continue; fi
-            if "$path" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-                printf '%s\n' "$path"
-                return 0
-            fi
-        done
-    done
-    return 1
-}
-
-echo '[1/4] Python environment + yt-dlp'
+echo '[2/4] Python'
 venv="$here/.venv"
 python="$venv/bin/python"
-# A missing or broken environment (say, one whose Python was upgraded away) is made afresh.
-if ! "$python" -c '' 2>/dev/null; then
-    base=$(find_python) || {
-        need python 'Python 3.10 or newer (for example: sudo apt install python3 python3-venv)'
-        base=$(find_python) || fail "Python 3.10 or newer couldn't be found after installing it."
-    }
+# A missing or broken environment (say, one whose Python was removed) is made afresh.
+if ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
     rm -rf "$venv"
-    "$base" -m venv "$venv" || fail "Creating the Python environment failed. (On Debian or Ubuntu: sudo apt install python3-venv)"
-fi
-"$python" -m pip install --disable-pip-version-check --quiet --upgrade 'yt-dlp[default]' ||
-    fail 'Installing yt-dlp failed.'
-
-echo '[2/4] ffmpeg'
-ffmpeg=$(find_command ffmpeg) || {
-    need ffmpeg 'ffmpeg (for example: sudo apt install ffmpeg)'
-    ffmpeg=$(find_command ffmpeg) || fail "ffmpeg couldn't be found after installing it."
-}
-
-echo '[3/4] JavaScript runtime (yt-dlp needs one for YouTube)'
-if deno=$(find_command deno || { [ -x "$HOME/.deno/bin/deno" ] && echo "$HOME/.deno/bin/deno"; }); then
-    js_runtime="deno:$deno"
-elif node=$(find_command node); then
-    js_runtime="node:$node"
-else
-    need deno 'Deno (https://deno.com) or Node.js'
-    deno=$(find_command deno) || fail "Deno couldn't be found after installing it."
-    js_runtime="deno:$deno"
+    "$uv" python install 3.13 --quiet || fail 'downloading Python failed.'
+    base=$("$uv" python find --system 3.13 | tail -n 1) || fail "Python couldn't be found after installing it."
+    # Python's own venv, as on Windows (see install.ps1).
+    "$base" -m venv --without-pip "$venv" || fail 'setting up Python failed.'
 fi
 
-# Absolute paths, because Chrome starts the helper with a bare-bones PATH (on a Mac, Chrome
-# opened from the Dock doesn't see Homebrew's folder).
-"$python" - "$here/config.json" "$ffmpeg" "$js_runtime" <<'EOF' || fail "host/config.json isn't valid JSON. Fix it (or delete it), then run this script again."
+# Deno is the JavaScript runtime that yt-dlp needs for YouTube.
+echo '[3/4] yt-dlp, ffmpeg and Deno (about 100 MB the first time)'
+"$uv" pip install --python "$python" --upgrade 'yt-dlp[default]' imageio-ffmpeg deno ||
+    fail 'installing yt-dlp, ffmpeg and Deno failed.'
+ffmpeg=$("$python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())' | tail -n 1) ||
+    fail "ffmpeg couldn't be found after installing it."
+deno="$venv/bin/deno"
+[ -x "$deno" ] || fail "Deno couldn't be found after installing it."
+
+# Absolute paths, because Chrome starts the helper with a bare-bones PATH.
+"$python" - "$here/config.json" "$ffmpeg" "deno:$deno" <<'EOF' || fail "host/config.json isn't valid JSON. Fix it (or delete it), then run this again."
 import json, sys
 path, ffmpeg, js_runtime = sys.argv[1:]
 try:
@@ -124,7 +89,7 @@ if [ "$system" = Darwin ]; then
     manifest_dir="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
     # A downloaded zip marks its files as "from the internet"; that mark can stop Chrome from
     # starting the helper.
-    xattr -dr com.apple.quarantine "$here" 2>/dev/null || true
+    xattr -dr com.apple.quarantine "$root" 2>/dev/null || true
 else
     manifest_dir="${XDG_CONFIG_HOME:-$HOME/.config}/google-chrome/NativeMessagingHosts"
 fi
@@ -145,6 +110,18 @@ with open(path, "w", encoding="utf-8") as f:
 EOF
 
 echo
-echo "Done. ffmpeg: $ffmpeg"
-echo "      JS runtime: $js_runtime"
-echo 'Now load the extension folder in chrome://extensions (Developer mode > Load unpacked).'
+echo 'Done: the helper is installed.'
+if [ "$1" = --no-open ] || [ "$system" != Darwin ]; then
+    [ "$system" = Darwin ] || echo 'Now load the "extension" folder in Chrome: chrome://extensions > Developer mode > Load unpacked.'
+    exit 0
+fi
+
+# Chrome's part comes next: loading the extension folder. Show that folder in Finder and open
+# Chrome's extensions page.
+open -R "$root/extension" 2>/dev/null || true
+open -a 'Google Chrome' 'chrome://extensions' 2>/dev/null || true
+echo
+echo "Now add the extension to Chrome, on its extensions page (it just opened):"
+echo '  1. Turn on Developer mode, in the top-right corner.'
+echo '  2. Click Load unpacked and choose the "extension" folder, shown in the Finder window that'
+echo '     just opened. (You can also drag that folder into the picker.)'

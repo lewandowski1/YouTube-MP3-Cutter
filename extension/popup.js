@@ -1,4 +1,4 @@
-import { HOST, INSTALLER, SETTINGS, formatTime, friendlyError, parseTime, videoIdFromUrl } from './common.js';
+import { HOST, RUN_INSTALLER, SETTINGS, formatTime, friendlyError, parseTime, videoIdFromUrl } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -300,7 +300,7 @@ async function checkHelper() {
   try {
     const res = await chrome.runtime.sendNativeMessage(HOST, { action: 'ping' });
     if (!res?.ffmpeg) {
-      banner.textContent = `The helper app can't find ffmpeg. Re-run ${INSTALLER}.`;
+      banner.textContent = `The helper app can't find ffmpeg. To fix it, ${RUN_INSTALLER} again.`;
       banner.hidden = false;
     }
   } catch (err) {

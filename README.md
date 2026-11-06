@@ -6,27 +6,15 @@ Chrome extensions can't download YouTube's streams by themselves, so the extensi
 
 ## Setup (one time)
 
-1. **Install the helper.**
+1. **Install the helper.** Double-click **Install helper (Windows)** or, on a Mac, **Install helper (Mac)**. Nothing has to be installed first, and it needs no administrator rights or password. It takes about a minute, and when it's done it opens Chrome's extensions page and shows the `extension` folder.
 
-   **On Windows**, in PowerShell, from this folder:
+   It runs `host\install.ps1` (Windows) or `host/install.sh` (Mac and Linux). The script downloads [uv](https://docs.astral.sh/uv/), which fetches a Python of the helper's own. It then installs yt-dlp, ffmpeg (from the [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) package) and Deno (the JavaScript runtime that yt-dlp needs for YouTube) into `host\.venv`, and registers the helper with Chrome. Everything stays inside `host\`: uv and Python go in `host\tools`. It all comes to about 100 MB of downloads.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File host\install.ps1
-   ```
+   - **If Windows blocks it** ("Smart App Control blocked a file", with no way to run it anyway): right-click the zip you downloaded, choose **Properties**, tick **Unblock**, click **OK** and unzip it again. Windows blocks script files that came from the internet, and Unblock removes that mark. If Windows asks instead, click **Run**, or **More info** and then **Run anyway**.
+   - **If your Mac won't open it** (it can't check files from developers who aren't registered with Apple): in **System Settings**, open **Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 or older, right-click the file and choose **Open**.
+   - **From a terminal:** `powershell -ExecutionPolicy Bypass -File host\install.ps1` on Windows, or `bash host/install.sh` on a Mac or Linux. Add `-NoOpen` (Windows) or `--no-open` (Mac) to skip opening Chrome and the folder at the end. On Linux the script works the same way and doesn't open anything.
 
-   This creates a Python environment in `host\.venv` with yt-dlp, installs ffmpeg through winget if it's missing (plus Deno if neither Deno nor Node.js is installed), and registers the helper with Chrome. It needs Python 3.10 or newer.
-
-   **On a Mac**, in Terminal, from this folder:
-
-   ```sh
-   bash host/install.sh
-   ```
-
-   (Or type `bash ` with a space, drag `install.sh` from the `host` folder into the Terminal window, and press Return.) This does the same as on Windows, with [Homebrew](https://brew.sh) instead of winget: anything missing (Python 3.10 or newer, ffmpeg, and Deno if neither Deno nor Node.js is installed) is installed with `brew`. Install Homebrew first if you don't have it. The Python that comes with macOS is too old, so the script skips it.
-
-   The same script works on Linux, except that it can't install what's missing: it tells you which package to install (for example `sudo apt install ffmpeg`) and stops.
-
-2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `extension` folder. Pin the extension so its icon is easy to reach.
+2. **Load the extension.** On `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `extension` folder. Pin the extension so its icon is easy to reach.
 
 ## Usage
 
@@ -86,13 +74,7 @@ The 30-second limit also keeps the helper's memory use in check: it holds all fr
 
 ## When downloads stop working
 
-YouTube changes things regularly, and yt-dlp releases fixes soon after. Re-run the installer to update it:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File host\install.ps1
-```
-
-On a Mac or Linux: `bash host/install.sh`.
+YouTube changes things regularly, and yt-dlp releases fixes soon after. Double-click **Install helper** again to update it (or run `host\install.ps1` / `host/install.sh`). Your settings in `host\config.json` are kept.
 
 The helper writes errors to `host\host.log`.
 
@@ -136,12 +118,13 @@ At the bottom of the popup, **Support the creator** opens the Ko-fi page and **V
 ## Notes
 
 - After updating the extension's files, click the reload button on its card in `chrome://extensions`. Open YouTube tabs get the player buttons without a page reload.
-- If you move this folder, re-run the installer (`install.ps1`, or `install.sh` on a Mac), because Chrome stores the helper's location.
+- If you move this folder, double-click **Install helper** again, because Chrome stores the helper's location.
 - On a Mac, **Show in folder** shows the file in Finder.
 - Age-restricted, members-only and private videos need a signed-in session and won't work. Neither will live streams while they're live.
 - The extension's ID is fixed by the `key` in `extension/manifest.json` (`fkhbpcchgimkomopejfdihjokdmkafpn`). The helper only accepts connections from that ID.
-- To remove the helper from Chrome, run `host\uninstall.ps1` (on a Mac, `bash host/uninstall.sh`).
-- `install.sh` and the other `.sh` files need Unix line endings (LF). `site\make-zip.ps1` converts them when it packs the zip, in case an editor on Windows saved them with CRLF.
+- To remove the helper from Chrome, run `host\uninstall.ps1` (on a Mac, `bash host/uninstall.sh`), then delete the folder: the helper's Python, ffmpeg and Deno are all inside it.
+- `install.sh`, the other `.sh` files and `Install helper (Mac).command` need Unix line endings (LF), and the Mac needs them marked as executable. `site\make-zip.ps1` takes care of both when it packs the zip, whatever an editor on Windows saved.
+- On Windows the helper's environment is made with Python's own `venv` rather than `uv venv`: Windows 11's Smart App Control blocks the launcher that `uv venv` puts in it.
 
 Only download content you have the right to use.
 
