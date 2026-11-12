@@ -18,6 +18,7 @@ root=$(dirname "$here")
 tools="$here/tools"
 host_name=com.youtubecutter.host
 extension_id=fkhbpcchgimkomopejfdihjokdmkafpn  # fixed by the "key" in extension/manifest.json
+firefox_id=youtube-mp3-cutter@nikma.xyz         # the Firefox build's ID (see site/make-zip.ps1)
 system=$(uname -s)
 
 fail() {
@@ -84,29 +85,36 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(config, f, indent=2)
 EOF
 
-echo '[4/4] Registering the helper with Chrome'
+echo '[4/4] Registering the helper with Chrome and Firefox'
+# Each browser looks for a small file, in a folder of its own, that names the helper and the one
+# extension allowed to start it.
 if [ "$system" = Darwin ]; then
-    manifest_dir="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-    # A downloaded zip marks its files as "from the internet"; that mark can stop Chrome from
+    chrome_dir="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+    firefox_dir="$HOME/Library/Application Support/Mozilla/NativeMessagingHosts"
+    # A downloaded zip marks its files as "from the internet"; that mark can stop the browser from
     # starting the helper.
     xattr -dr com.apple.quarantine "$root" 2>/dev/null || true
 else
-    manifest_dir="${XDG_CONFIG_HOME:-$HOME/.config}/google-chrome/NativeMessagingHosts"
+    chrome_dir="${XDG_CONFIG_HOME:-$HOME/.config}/google-chrome/NativeMessagingHosts"
+    firefox_dir="$HOME/.mozilla/native-messaging-hosts"
 fi
 chmod +x "$here/run_host.sh"  # unzipping can drop the executable flag
-mkdir -p "$manifest_dir"
-"$python" - "$manifest_dir/$host_name.json" "$host_name" "$here/run_host.sh" "$extension_id" <<'EOF'
+mkdir -p "$chrome_dir" "$firefox_dir"
+"$python" - "$host_name" "$here/run_host.sh" \
+    "$chrome_dir/$host_name.json" allowed_origins "chrome-extension://$extension_id/" \
+    "$firefox_dir/$host_name.json" allowed_extensions "$firefox_id" <<'EOF'
 import json, sys
-path, name, launcher, extension_id = sys.argv[1:]
-manifest = {
-    "name": name,
-    "description": "YouTube MP3 Cutter helper",
-    "path": launcher,
-    "type": "stdio",
-    "allowed_origins": [f"chrome-extension://{extension_id}/"],
-}
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(manifest, f, indent=2)
+name, launcher, *rest = sys.argv[1:]
+for path, allow_key, allowed in zip(rest[0::3], rest[1::3], rest[2::3]):
+    manifest = {
+        "name": name,
+        "description": "YouTube MP3 Cutter helper",
+        "path": launcher,
+        "type": "stdio",
+        allow_key: [allowed],
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
 EOF
 
 echo

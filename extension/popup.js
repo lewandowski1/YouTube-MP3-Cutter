@@ -1,4 +1,8 @@
-import { HOST, RUN_INSTALLER, SETTINGS, formatTime, friendlyError, parseTime, videoIdFromUrl } from './common.js';
+import { HOST, RUN_INSTALLER, SETTINGS, formatTime, friendlyError, parseTime, sharedStorage, videoIdFromUrl } from './common.js';
+
+// The extension API: `browser` in Firefox, `chrome` in Chrome. Both return promises.
+const chrome = globalThis.browser ?? globalThis.chrome;
+const shared = sharedStorage(chrome); // the job and each video's times (see common.js)
 
 const $ = (id) => document.getElementById(id);
 
@@ -107,7 +111,7 @@ async function init() {
   $('arrows-on-hover').checked = arrowsOnHover;
   renderFormat();
   await loadTarget();
-  const { job: stored } = await chrome.storage.session.get('job');
+  const { job: stored } = await shared.get('job');
   renderJob(stored);
   checkHelper();
 
@@ -132,7 +136,12 @@ async function init() {
 }
 
 async function openPopout() {
-  const [existing] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [POPOUT_URL] });
+  // An open pop-out is brought forward instead of opening a second one (where the browser can
+  // list its own pages; otherwise a new one opens).
+  let existing = null;
+  try {
+    [existing] = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [POPOUT_URL] })) ?? [];
+  } catch {}
   if (existing) {
     await chrome.windows.update(existing.windowId, { focused: true });
   } else {
@@ -180,7 +189,7 @@ async function refreshLiveTime() {
 }
 
 async function loadDraft() {
-  const { [draftKey]: draft } = await chrome.storage.session.get(draftKey);
+  const { [draftKey]: draft } = await shared.get(draftKey);
   $('start').value = draft?.start ?? '';
   $('end').value = draft?.end ?? '';
   $('url').value = draft?.url ?? '';
@@ -201,7 +210,7 @@ function applyDraft(draft) {
 // Remembered per video, because the popup closes whenever you click back into the page
 // (and so the pop-out picks up where the popup left off).
 function saveDraft() {
-  chrome.storage.session.set({
+  shared.set({
     [draftKey]: { start: $('start').value, end: $('end').value, url: $('url').value },
   });
 }
@@ -386,7 +395,7 @@ $('reveal').addEventListener('click', async () => {
   }
 });
 
-chrome.storage.session.onChanged.addListener((changes) => {
+shared.onChanged.addListener((changes) => {
   if (changes.job) renderJob(changes.job.newValue);
   if (changes[draftKey]) applyDraft(changes[draftKey].newValue);
 });

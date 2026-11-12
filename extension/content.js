@@ -1,12 +1,15 @@
 // Start / End / Download buttons on the YouTube player, shown together with YouTube's own
 // controls when "Buttons on the YouTube player" is turned on in the popup. The selected clip is
 // also marked on the progress bar, where it can be dragged. Times are shared with the popup
-// through the per-video draft in session storage, so changes on either side show up live on the
-// other.
+// through the per-video draft in shared storage (see sharedStorage in common.js), so changes on
+// either side show up live on the other.
 //
 // A point that hasn't been set ("live") follows the video's current time. Setting it locks it;
 // the lock button frees it again. In the draft, an empty string means "not set".
 (async () => {
+  // The extension API: `browser` in Firefox, `chrome` in Chrome. Both return promises.
+  const chrome = globalThis.browser ?? globalThis.chrome;
+
   // Only the newest copy of this script may run. A tab can get two copies (the manifest's and the
   // one injected into already-open tabs on install), and reloading the extension leaves the old
   // copy behind. The marker lives in the DOM, so every copy sees it whichever world it runs in.
@@ -15,7 +18,8 @@
   const superseded = () => document.documentElement.dataset.ymcInstance !== instance || !chrome.runtime?.id;
   let dead = false;
 
-  const { SETTINGS, formatTime, parseTime, videoIdFromUrl } = await import(chrome.runtime.getURL('common.js'));
+  const { SETTINGS, formatTime, parseTime, sharedStorage, videoIdFromUrl } = await import(chrome.runtime.getURL('common.js'));
+  const shared = sharedStorage(chrome); // the job and each video's times (see common.js)
 
   // An older copy may have left its UI behind.
   for (const stale of document.querySelectorAll('.ymc-root, .ymc-band, .ymc-handle, .ymc-scrub, .ymc-levels, .ymc-corner')) stale.remove();
@@ -98,7 +102,7 @@
   // Keep clicks from reaching the player (play/pause, fullscreen), and don't take keyboard
   // focus, so YouTube's shortcuts like space and arrow keys keep working after a click.
   root.addEventListener('mousedown', (event) => {
-    event.preventDefault();
+    if (!event.target.closest('.ymc-time-input')) event.preventDefault(); // the time box needs focus
     event.stopPropagation();
   });
   for (const type of ['click', 'dblclick', 'mouseup', 'pointerdown', 'pointerup']) {
@@ -149,10 +153,11 @@
     const lock = el('button', 'ymc-lock');
     const set = el('button', 'ymc-set');
     lock.title = `${name} is locked. Click to unlock it, so it follows the video again`;
-    set.title = `Set the ${field} to the current time`;
+    set.title = `Set the ${field} to the current time (Shift-click to type a time)`;
     lock.append(lockIcon());
     lock.addEventListener('click', () => saveDraft({ [field]: '' }));
-    set.addEventListener('click', () => {
+    set.addEventListener('click', (event) => {
+      if (event.shiftKey) return editMark(field);
       const state = player();
       if (state?.time == null) return showNotice("Couldn't read the player's time", 'error');
       setMark(field, state.time);
@@ -167,6 +172,7 @@
       entered = { at: performance.now(), aimed: hit && group.contains(hit) ? hit : null };
     });
     group.addEventListener('click', (event) => {
+      if (event.target.closest('.ymc-time-input')) return;
       if (performance.now() - entered.at > 250 || event.target.closest('button') === entered.aimed) return;
       event.stopImmediatePropagation(); // capture phase: the button's own listener doesn't run
       entered.aimed?.click();
@@ -236,13 +242,67 @@
 
   function saveDraft(patch) {
     draft = { url: '', start: '', end: '', ...draft, ...patch };
-    chrome.storage.session.set({ [`draft:${videoId}`]: draft });
+    shared.set({ [`draft:${videoId}`]: draft });
     render();
   }
 
   function setMark(field, seconds) {
     const { duration } = marks();
     saveDraft({ [field]: formatTime(Math.max(0, duration ? Math.min(seconds, duration) : seconds)) });
+  }
+
+  // Shift-click on Start or End: its label turns into a box to type a time in (any form the
+  // popup takes: 1:23, 1:23.5, 83, 2m30s). Enter or clicking away sets and locks it, an empty box
+  // unlocks it, Esc keeps it as it was. YouTube's controls stay up and its shortcuts stay quiet
+  // meanwhile (see .ymc-editing in content.css).
+  let editing = null; // { field, mark, input }
+
+  function editMark(field) {
+    finishEdit(false);
+    const mark = field === 'start' ? startMark : endMark;
+    const { [field]: value } = marks();
+    const input = el('input', 'ymc-time-input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.value = value == null || Number.isNaN(value) ? '' : formatTime(value);
+    input.setAttribute('aria-label', `${mark.name} time`);
+    input.title = 'Type a time like 1:23, 1:23.5 or 83 and press Enter. Esc cancels';
+    input.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finishEdit(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        finishEdit(false);
+      }
+    });
+    for (const type of ['keyup', 'keypress']) input.addEventListener(type, (event) => event.stopPropagation());
+    input.addEventListener('blur', () => finishEdit(true));
+    mark.set.hidden = true;
+    mark.set.after(input);
+    editing = { field, mark, input };
+    document.querySelector('#movie_player')?.classList.add('ymc-editing');
+    input.focus();
+    input.select();
+  }
+
+  function finishEdit(apply) {
+    if (!editing) return;
+    const { field, mark, input } = editing;
+    editing = null;
+    document.querySelector('#movie_player')?.classList.remove('ymc-editing');
+    if (apply) {
+      const seconds = parseTime(input.value);
+      if (seconds == null) saveDraft({ [field]: '' });
+      else if (Number.isNaN(seconds)) showNotice(`Couldn't read "${input.value.trim()}". Try 1:23 or 1:23.5`, 'error');
+      else setMark(field, seconds);
+    }
+    input.remove();
+    mark.set.hidden = false;
+    render();
   }
 
   function nudge(field, delta) {
@@ -550,9 +610,10 @@
   async function onNavigate() {
     const id = location.pathname === '/watch' ? videoIdFromUrl(location.href) : null;
     if (id !== videoId) {
+      finishEdit(false);
       videoId = id;
       drag = null;
-      draft = id ? (await chrome.storage.session.get(`draft:${id}`))[`draft:${id}`] ?? null : null;
+      draft = id ? (await shared.get(`draft:${id}`))[`draft:${id}`] ?? null : null;
     }
     mount();
     render();
@@ -574,7 +635,7 @@
     for (const type of mediaEvents) document.removeEventListener(type, onTime, true);
     try {
       chrome.storage.local.onChanged.removeListener(onLocalChange);
-      chrome.storage.session.onChanged.removeListener(onSessionChange);
+      shared.onChanged.removeListener(onSessionChange);
     } catch {
       // the extension context is already gone
     }
@@ -582,7 +643,7 @@
     corner.remove();
     scrub.remove();
     levels.remove();
-    document.querySelector('#movie_player')?.classList.remove('ymc-dragging');
+    document.querySelector('#movie_player')?.classList.remove('ymc-dragging', 'ymc-editing');
     for (const part of timelineParts) part.remove();
   }
 
@@ -606,9 +667,9 @@
   // Listen before reading, so a setting changed while this loads isn't missed. (A change made
   // during the reads arrives after them, so the newer value wins.)
   chrome.storage.local.onChanged.addListener(onLocalChange);
-  chrome.storage.session.onChanged.addListener(onSessionChange);
+  shared.onChanged.addListener(onSessionChange);
   ({ playerButtons: enabled, buttonsPosition: position, arrowsOnHover } = await chrome.storage.local.get(SETTINGS));
-  ({ job = null } = await chrome.storage.session.get('job'));
+  ({ job = null } = await shared.get('job'));
   if (superseded()) return; // a newer copy started while this one loaded; this copy's tick tears it down
 
   document.addEventListener('yt-navigate-finish', onNavigate);

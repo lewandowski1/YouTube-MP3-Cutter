@@ -17,6 +17,7 @@ $root = Split-Path $here -Parent
 $tools = Join-Path $here 'tools'
 $hostName = 'com.youtubecutter.host'
 $extensionId = 'fkhbpcchgimkomopejfdihjokdmkafpn'  # fixed by the "key" in extension/manifest.json
+$firefoxId = 'youtube-mp3-cutter@nikma.xyz'         # the Firefox build's ID (see site\make-zip.ps1)
 
 trap {
     Write-Host ''
@@ -92,19 +93,24 @@ $config | Add-Member -NotePropertyName ffmpeg -NotePropertyValue $ffmpeg -Force
 $config | Add-Member -NotePropertyName js_runtime -NotePropertyValue "deno:$deno" -Force
 [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json))
 
-Write-Host '[4/4] Registering the helper with Chrome'
-$manifestPath = Join-Path $here "$hostName.json"
-$manifest = [ordered]@{
-    name            = $hostName
-    description     = 'YouTube MP3 Cutter helper'
-    path            = (Join-Path $here 'run_host.bat')
-    type            = 'stdio'
-    allowed_origins = @("chrome-extension://$extensionId/")
+Write-Host '[4/4] Registering the helper with Chrome and Firefox'
+# Each browser finds the helper through a registry key that points at a small file naming the
+# helper and the one extension allowed to start it.
+function Register-Helper($file, $registryKey, $allowKey, $allowed) {
+    $manifest = [ordered]@{
+        name        = $hostName
+        description = 'YouTube MP3 Cutter helper'
+        path        = (Join-Path $here 'run_host.bat')
+        type        = 'stdio'
+        $allowKey   = @($allowed)
+    }
+    $manifestPath = Join-Path $here $file
+    [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json))
+    New-Item -Path $registryKey -Force | Out-Null
+    Set-ItemProperty -Path $registryKey -Name '(Default)' -Value $manifestPath
 }
-[IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json))
-$key = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
-New-Item -Path $key -Force | Out-Null
-Set-ItemProperty -Path $key -Name '(Default)' -Value $manifestPath
+Register-Helper "$hostName.json" "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName" 'allowed_origins' "chrome-extension://$extensionId/"
+Register-Helper "$hostName.firefox.json" "HKCU:\Software\Mozilla\NativeMessagingHosts\$hostName" 'allowed_extensions' $firefoxId
 
 Write-Host ''
 Write-Host 'Done: the helper is installed.' -ForegroundColor Green

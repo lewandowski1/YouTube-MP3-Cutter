@@ -9,6 +9,15 @@ export const SETTINGS = {
   arrowsOnHover: true,      // the ‹ › next to Start and End only show while pointed at
 };
 
+// Where the popup, the player buttons and the background share the current download ("job") and
+// each video's times ("draft:<id>"). In Chrome that's session storage, which empties when the
+// browser closes and which background.js opens to the player buttons. Firefox doesn't let
+// content scripts use session storage, so its build (the one with browser_specific_settings, see
+// site/make-zip.ps1) uses local storage instead, and background.js clears those keys when Firefox
+// starts.
+export const sharedStorage = (api) =>
+  api.runtime.getManifest().browser_specific_settings?.gecko ? api.storage.local : api.storage.session;
+
 // Accepts 83, 83.5, 1:23, 1:23.5, 1:02:03, 1,5 (comma decimals) and 1h2m3s / 2m / 90s.
 // Returns seconds, null for empty input, or NaN if it can't be parsed.
 export function parseTime(text) {
@@ -69,11 +78,14 @@ export const RUN_INSTALLER = WINDOWS || MAC
   ? `double-click "Install helper (${WINDOWS ? 'Windows' : 'Mac'})" in the folder you unzipped`
   : 'run bash host/install.sh';
 
+// The browsers word these differently: Chrome says "Specified native messaging host not found." and
+// "Access to the specified native messaging host is forbidden.", Firefox "No such native
+// application …" and "… does not have permission to use native application …".
 export function friendlyError(message = '') {
-  if (/host not found/i.test(message)) {
+  if (/host not found|no such native application/i.test(message)) {
     return `The helper app isn't installed. To install it, ${RUN_INSTALLER}, then try again.`;
   }
-  if (/forbidden/i.test(message)) {
+  if (/forbidden|permission to use native/i.test(message)) {
     return `The helper app is registered for a different extension. To fix it, ${RUN_INSTALLER} again.`;
   }
   if (/exited|communicating/i.test(message)) {

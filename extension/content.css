@@ -208,6 +208,42 @@ html[dark] .ymc-root.ymc-below button:not(.ymc-download):not(.ymc-pick):hover:no
   opacity: 0.7;
 }
 
+.ymc-root .ymc-set[hidden] {
+  display: none;
+}
+
+/* Shift-click on Start or End: a box to type the time in, where the label was. */
+.ymc-root .ymc-time-input {
+  box-sizing: border-box;
+  width: 7.5em;
+  height: 24px;
+  margin: 4px;
+  padding: 0 6px;
+  border: 1px solid #ffd60a;
+  border-radius: 6px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ymc-root.ymc-below .ymc-time-input {
+  background: #fff;
+  color: #0f0f0f;
+}
+
+html[dark] .ymc-root.ymc-below .ymc-time-input {
+  background: #121212;
+  color: #f1f1f1;
+}
+
+/* While a time is being typed, YouTube's controls (and the buttons in them) stay up. */
+#movie_player.ymc-editing.ytp-autohide .ytp-chrome-bottom,
+#movie_player.ymc-editing.ytp-autohide .ytp-gradient-bottom {
+  opacity: 1 !important;
+}
+
 .ymc-root .ymc-lock {
   padding: 0 2px 0 4px;
   color: #ffd60a;

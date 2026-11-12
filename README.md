@@ -8,7 +8,7 @@ Chrome extensions can't download YouTube's streams by themselves, so the extensi
 
 1. **Install the helper.** Double-click **Install helper (Windows)** or, on a Mac, **Install helper (Mac)**. Nothing has to be installed first, and it needs no administrator rights or password. It takes about a minute, and when it's done it opens Chrome's extensions page and shows the `extension` folder.
 
-   It runs `host\install.ps1` (Windows) or `host/install.sh` (Mac and Linux). The script downloads [uv](https://docs.astral.sh/uv/), which fetches a Python of the helper's own. It then installs yt-dlp, ffmpeg (from the [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) package) and Deno (the JavaScript runtime that yt-dlp needs for YouTube) into `host\.venv`, and registers the helper with Chrome. Everything stays inside `host\`: uv and Python go in `host\tools`. It all comes to about 100 MB of downloads.
+   It runs `host\install.ps1` (Windows) or `host/install.sh` (Mac and Linux). The script downloads [uv](https://docs.astral.sh/uv/), which fetches a Python of the helper's own. It then installs yt-dlp, ffmpeg (from the [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) package) and Deno (the JavaScript runtime that yt-dlp needs for YouTube) into `host\.venv`, and registers the helper with Chrome and with Firefox. Everything stays inside `host\`: uv and Python go in `host\tools`. It all comes to about 100 MB of downloads.
 
    - **If Windows blocks it** ("Smart App Control blocked a file", with no way to run it anyway): right-click the zip you downloaded, choose **Properties**, tick **Unblock**, click **OK** and unzip it again. Windows blocks script files that came from the internet, and Unblock removes that mark. If Windows asks instead, click **Run**, or **More info** and then **Run anyway**.
    - **If your Mac won't open it** (it can't check files from developers who aren't registered with Apple): in **System Settings**, open **Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 or older, right-click the file and choose **Open**.
@@ -38,6 +38,7 @@ Then you can mark the clip while you watch and scrub:
 
 - Until you set them, **Start** and **End** follow the video and show its current time, dimmed.
 - Click **Start** or **End** to lock that point at the current time. A 🔒 appears next to it. Click the 🔒 to unlock it, so it follows the video again.
+- **Shift-click** **Start** or **End** to type a time instead: its label turns into a box with the current time in it. Type any form the popup takes (`1:23`, `1:23.5`, `83`, `2m30s`) and press Enter (or click elsewhere) to set and lock it. Esc keeps the old time, and an empty box unlocks the point. YouTube's controls stay up while you type, and its keyboard shortcuts don't fire.
 - Point at **Start** or **End** and an arrow slides out on each side (unless you've set them to always show): **‹** and **›** move that point by 0.1 s. Hold Shift while you click to move it by 1 s.
 - **Download** asks **MP3**, **MP4** or **GIF**, then saves the clip. Click **×** or anywhere else to back out. A point that isn't locked is taken at the moment you pick the format.
 - With neither point locked, **Download** saves the whole video, as **MP3** or **MP4**.
@@ -111,6 +112,14 @@ powershell -ExecutionPolicy Bypass -File site\make-zip.ps1
 
 The page is also linked from the hub site in `../extensions-site`, which copies it in. The install tutorial at the bottom of the page comes from `../extensions-site/install.html`: edit it there, and its `build.ps1` updates this page.
 
+## Firefox
+
+The extension also runs in Firefox 140 and later, with the same helper. `site\make-zip.ps1` also builds `store\youtube-mp3-cutter-firefox.zip`: the `extension` folder with Firefox's settings in `manifest.json` (its add-on ID `youtube-mp3-cutter@nikma.xyz`, which the helper's installer allows and which must never change, the minimum version, the statement that it collects no data, and its background script as a plain script instead of Chrome's service worker; Chrome's `key` is left out). Firefox only installs extensions that Mozilla has signed, so that zip goes to Mozilla for signing.
+
+The code works in both browsers as it is: it calls the extension API through `browser` where it exists (Firefox) and `chrome` otherwise. The one difference is where the popup, the player buttons and the background share the current download and each video's times. Chrome uses session storage, and Firefox's build uses local storage, because Firefox doesn't let the player buttons (a content script) use session storage. There, background.js clears those keys whenever Firefox starts (`sharedStorage` in `common.js`).
+
+To try the Firefox build without signing: in Firefox, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `manifest.json` inside the unzipped Firefox zip. Firefox removes temporary add-ons when it closes.
+
 ## Support and website links
 
 At the bottom of the popup, **Support the creator** opens the Ko-fi page and **Visit creator website** opens the extensions site. Both addresses are in `LINKS` at the bottom of `extension/popup.js`; while one is `null`, its button shows "Coming soon".
@@ -118,11 +127,11 @@ At the bottom of the popup, **Support the creator** opens the Ko-fi page and **V
 ## Notes
 
 - After updating the extension's files, click the reload button on its card in `chrome://extensions`. Open YouTube tabs get the player buttons without a page reload.
-- If you move this folder, double-click **Install helper** again, because Chrome stores the helper's location.
+- If you move this folder, double-click **Install helper** again, because the browsers store the helper's location.
 - On a Mac, **Show in folder** shows the file in Finder.
 - Age-restricted, members-only and private videos need a signed-in session and won't work. Neither will live streams while they're live.
-- The extension's ID is fixed by the `key` in `extension/manifest.json` (`fkhbpcchgimkomopejfdihjokdmkafpn`). The helper only accepts connections from that ID.
-- To remove the helper from Chrome, run `host\uninstall.ps1` (on a Mac, `bash host/uninstall.sh`), then delete the folder: the helper's Python, ffmpeg and Deno are all inside it.
+- The extension's ID is fixed by the `key` in `extension/manifest.json` (`fkhbpcchgimkomopejfdihjokdmkafpn`), and its Firefox build's ID is `youtube-mp3-cutter@nikma.xyz`. The helper only accepts connections from those two.
+- To remove the helper from Chrome and Firefox, run `host\uninstall.ps1` (on a Mac, `bash host/uninstall.sh`), then delete the folder: the helper's Python, ffmpeg and Deno are all inside it.
 - `install.sh`, the other `.sh` files and `Install helper (Mac).command` need Unix line endings (LF), and the Mac needs them marked as executable. `site\make-zip.ps1` takes care of both when it packs the zip, whatever an editor on Windows saved.
 - On Windows the helper's environment is made with Python's own `venv` rather than `uv venv`: Windows 11's Smart App Control blocks the launcher that `uv venv` puts in it.
 

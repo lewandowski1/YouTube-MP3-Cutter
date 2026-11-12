@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File site\make-zip.ps1
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $root = Split-Path $PSScriptRoot -Parent
 $stage = Join-Path ([IO.Path]::GetTempPath()) "youtube-mp3-cutter-$([guid]::NewGuid())"
@@ -69,6 +69,44 @@ for ($i = 0; $i -lt $count; $i++) {
     $offset += 46 + $nameLength + $extraLength + $commentLength
 }
 [IO.File]::WriteAllBytes($zip, $bytes)
+
+# Firefox: the extension folder alone, as store\youtube-mp3-cutter-firefox.zip, for Mozilla to
+# sign (Firefox only installs signed add-ons). Its manifest.json gets what Firefox needs: an ID of
+# its own (the helper's installer allows exactly this ID; it can't change once signed), version 140
+# or later, the statement that it collects no data, and its background script as a plain script
+# (Firefox has no service workers for extensions). Chrome's "key" is left out.
+$gecko = @"
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "youtube-mp3-cutter@nikma.xyz",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+"@
+$extensionDir = Join-Path $root 'extension'
+$firefoxManifest = [IO.File]::ReadAllText((Join-Path $extensionDir 'manifest.json'))
+$firefoxManifest = $firefoxManifest -replace '("manifest_version": 3,\r?\n)', "`$1$gecko`n"
+$firefoxManifest = $firefoxManifest -replace '\r?\n\s*"key": "[^"]*",', ''
+$firefoxManifest = $firefoxManifest -replace '"service_worker": "background.js"', '"scripts": ["background.js"]'
+$firefoxZip = Join-Path $root 'store\youtube-mp3-cutter-firefox.zip'
+New-Item -ItemType Directory -Path (Split-Path $firefoxZip) -Force | Out-Null
+if (Test-Path $firefoxZip) { Remove-Item $firefoxZip }
+$archive = [IO.Compression.ZipFile]::Open($firefoxZip, 'Create')
+try {
+    foreach ($file in Get-ChildItem $extensionDir -Recurse -File) {
+        $name = $file.FullName.Substring($extensionDir.Length + 1).Replace('\', '/')
+        if ($name -eq 'manifest.json') {
+            $writer = New-Object IO.StreamWriter($archive.CreateEntry($name, 'Optimal').Open(), (New-Object Text.UTF8Encoding($false)))
+            $writer.Write($firefoxManifest)
+            $writer.Dispose()
+        } else {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name, 'Optimal') | Out-Null
+        }
+    }
+} finally {
+    $archive.Dispose()
+}
 
 # Keep the version (the one the popup shows) and size under the download button in step.
 $version = (Get-Content (Join-Path $root 'extension\manifest.json') -Raw | ConvertFrom-Json).version
