@@ -9,4 +9,5 @@ host/com.youtubecutter.host.firefox.json
 
 # Built by site/make-zip.ps1
 site/*.zip
+site/*.xpi
 store/
