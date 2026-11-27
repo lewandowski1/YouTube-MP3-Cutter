@@ -122,7 +122,7 @@ To try the Firefox build without signing: in Firefox, open `about:debugging#/run
 
 ## Support and website links
 
-At the bottom of the popup, **Support the creator** opens the Ko-fi page and **Visit creator website** opens the extensions site. Both addresses are in `LINKS` at the bottom of `extension/popup.js`; while one is `null`, its button shows "Coming soon".
+At the bottom of the popup, **Support the creator** opens the donate page on nikma.xyz (Ko-fi and crypto), **Visit creator website** opens the extensions site and **Contact the creator on X** opens @xnikma on X. The addresses are in `LINKS` at the bottom of `extension/popup.js`; while one is `null`, its button shows "Coming soon".
 
 ## Notes
 

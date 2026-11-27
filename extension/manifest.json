@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube MP3 Cutter",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Pick a start and end time on a YouTube video and save that part as an MP3 or MP4.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0O+A8YigSkoRZJDkL3nPjfYhpX/qR+thxAKOQesarHTGhkB9Pu7gHHSIZ9nwfwspLrJV/IwRVticgjLzmKm2wvhI4gbd3UtY3aF6LQUTdbsDATWi1Kfz2A4FBck232CrNIM4DJO8ZEY05BRsY9tFvhHQjhpf+8RAYL0YQZZRO9Gu7bvEhQoLDNJTUgyKmayPMqL+nldvW3m6oJBvYhIWbAt3dn7dTnbOX0cT4J5aeg8ow3nWzVT4c0TH7gOG+Q4Pxeu4nhbaEFUhv1o9Bgm7PzWyioPuU7qcelM8v5mypc+p4DK1aGho4AiBDIygYyVOr7l1uhYHxzrnI6BCfjvD2wIDAQAB",
   "action": {
