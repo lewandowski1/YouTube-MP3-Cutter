@@ -61,6 +61,15 @@ Click the pop-out button (↗) in the popup's top-right corner to open the cutte
 
 Chrome can't keep extension windows on top of other windows, so put the pop-out beside the browser window or on a second screen.
 
+### MP3 notes
+
+MP3s are tagged so music players show them properly:
+
+- **Title and artist:** the song and artist when YouTube lists them for the video. Otherwise the artist is the channel ("Adele" for "AdeleVEVO" or "Adele - Topic"), and the title is the video's title, without the artist in front of it ("Adele - Hello" on Adele's channel) or a trailing "(Official Video)", "(Lyrics)" and the like. The album is added when YouTube has one. The file name stays the video's full title.
+- **Cover art:** the video's thumbnail, 720 pixels wide, as the MP3's front cover. That adds about 50 KB, roughly 1–3% of a song. Switch off **Cover art in MP3s** in the popup to leave it out. If the thumbnail can't be fetched, the MP3 is saved without one.
+
+MP4 clips get the same title and artist. A helper from before 1.4.0 ignores the switch and adds no cover art: double-click **Install helper** in the new download to update it.
+
 ### MP4 notes
 
 MP4 clips are re-encoded (H.264 + AAC) so that they start and end on the exact frame you picked. That takes longer than MP3: on this PC a 1-minute 1080p60 clip takes about 10 seconds. The whole video has nothing to cut, so its video is copied as YouTube sends it: that's about as quick as the download itself, and keeps the original quality. Video is capped at 1080p by default. See `mp4_max_height` below.

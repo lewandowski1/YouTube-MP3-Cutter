@@ -4,7 +4,8 @@ Chrome starts this through run_host.bat (Windows) or run_host.sh (Mac, Linux) an
 talks to it over stdin/stdout with length-prefixed JSON messages. A download resolves the audio stream with yt-dlp,
 then cuts and encodes the requested range to MP3 or MP4 with ffmpeg in one pass, which
 keeps the cut points accurate (yt-dlp's own --download-sections stream-copies
-and can start several seconds early).
+and can start several seconds early). MP3s get the song's title and artist, and the
+video's thumbnail as cover art.
 """
 import http.client
 import json
@@ -16,6 +17,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -180,6 +182,75 @@ def check_gif_length(length):
                         "Shorten it, or download it as MP4.")
 
 
+def song_tags(info, title):
+    """The tags music players show. YouTube's music details (the song, artists and album it lists
+    for a song) are used where it has them. Otherwise the artist is the channel ("Adele" for
+    "AdeleVEVO" or "Adele - Topic"), and the song is the video's title, less the artist in front of it
+    ("Adele - Hello" on Adele's channel) and a trailing "(Official Video)" or the like."""
+    artist = ", ".join(info.get("artists") or []) or info.get("artist") or info.get("creator") \
+        or info.get("uploader") or info.get("channel") or ""
+    artist = re.sub(r"(?: - Topic|VEVO)$", "", artist).strip()
+    song = info.get("track")
+    if not song:
+        song = title
+        if artist and song.lower().startswith(f"{artist.lower()} - "):
+            song = song[len(artist) + 3:]
+        song = re.sub(r"\s*[(\[](?:official\s+)?(?:music\s+|lyric\s+|hd\s+)?"
+                      r"(?:video|audio|visuali[sz]er|lyrics?)[)\]]\s*$", "", song, flags=re.I).strip() or title
+    tags = {"title": song, "artist": artist}
+    if info.get("album"):
+        tags["album"] = info["album"]
+    return tags
+
+
+COVER_WIDTH = 720  # wide enough for any music player, small enough to add only ~50 KB
+
+
+def make_cover(ffmpeg, info):
+    """The video's thumbnail as a JPEG for the MP3's cover art, or None if there's none to get.
+    YouTube serves its thumbnails as WebP or JPEG and in several sizes, some of which don't exist
+    for every video, so the 16:9 ones are tried largest first. Cover art is a nicety: anything
+    going wrong here only means an MP3 without it."""
+    video_id = info.get("id") or ""
+    candidates = [info.get("thumbnail")] + [
+        f"https://i.ytimg.com/vi/{video_id}/{name}.jpg" for name in ("maxresdefault", "hq720", "mqdefault")]
+    image = None
+    for url in dict.fromkeys(c for c in candidates if c):
+        try:
+            with urllib.request.urlopen(url, timeout=10, context=TLS) as response:
+                data = response.read(5 << 20)
+            if len(data) > 2000:  # YouTube's "no thumbnail" placeholder is about 1 KB
+                image = data
+                break
+        except (OSError, http.client.HTTPException) as e:
+            log(f"no thumbnail at {url}: {e}")
+    if not image:
+        return None
+    # ffmpeg reads an image by its file's extension, so it gets the right one.
+    kind = ".webp" if image[8:12] == b"WEBP" else ".png" if image.startswith(b"\x89PNG") else ".jpg"
+    fd, raw_name = tempfile.mkstemp(prefix="cover-", suffix=kind)
+    raw = Path(raw_name)
+    cover = raw.with_name(f"{raw.stem}-front.jpg")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(image)
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(raw), "-frames:v", "1",
+             "-vf", f"scale='min({COVER_WIDTH},iw)':-2", "-q:v", "3", "-pix_fmt", "yuvj420p", str(cover)],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=30, creationflags=NO_WINDOW)
+        if result.returncode != 0 or not cover.is_file():
+            log(f"couldn't convert the thumbnail: {result.stderr.decode('utf-8', 'replace')[-500:]}")
+            cover.unlink(missing_ok=True)
+            return None
+        return cover
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"couldn't make the cover: {e}")
+        cover.unlink(missing_ok=True)
+        return None
+    finally:
+        raw.unlink(missing_ok=True)
+
+
 def kill_tree(proc):
     if os.name == "nt":
         subprocess.run(
@@ -291,7 +362,7 @@ class Download:
             )
             return self.proc
 
-    def run(self, url, start, end, fmt):
+    def run(self, url, start, end, fmt, cover_art=True):
         if not YOUTUBE_URL.match(url):
             raise UserError("That isn't a YouTube link.")
         ffmpeg = find_ffmpeg()
@@ -327,8 +398,13 @@ class Download:
             if self.cancelled.wait(wait + 1):
                 raise Cancelled
 
+        cover = make_cover(ffmpeg, info) if fmt == "mp3" and cover_art else None
         send({"type": "status", "phase": "gif" if fmt == "gif" else "downloading", "title": title})
-        return self.encode(ffmpeg, info, streams, title, start, end, fmt)
+        try:
+            return self.encode(ffmpeg, info, streams, title, start, end, fmt, cover)
+        finally:
+            if cover:
+                cover.unlink(missing_ok=True)
 
     def resolve(self, url, fmt):
         if fmt == "mp4":
@@ -359,7 +435,7 @@ class Download:
             raise UserError(message)
         return json.loads(out.decode("utf-8"))
 
-    def encode(self, ffmpeg, info, streams, title, start, end, fmt):
+    def encode(self, ffmpeg, info, streams, title, start, end, fmt, cover=None):
         out_dir = Path(config.get("output_dir") or downloads_dir())
         out_dir.mkdir(parents=True, exist_ok=True)
         duration = info.get("duration")
@@ -369,7 +445,6 @@ class Download:
         target = unique_path(out_dir / f"{safe_name(title)}{clip}.{fmt}")
         part = target.with_name(target.name + ".part")
         length = end - start if end is not None else None
-        artist = info.get("artist") or info.get("uploader") or info.get("channel") or ""
 
         cmd = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats"]
         proxies = []
@@ -388,6 +463,8 @@ class Download:
             if length is not None:
                 cmd += ["-t", f"{length:.3f}"]
             cmd += ["-i", source]
+        if cover:
+            cmd += ["-i", str(cover)]  # the last input, without the clip's -ss/-t
 
         if fmt == "mp4":
             audio_input = len(streams) - 1  # the audio stream comes last when they're separate
@@ -408,12 +485,20 @@ class Download:
                      "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle[gif]")
             cmd += ["-filter_complex", graph, "-map", "[gif]", "-loop", "0", "-f", "gif"]
         else:
-            cmd += ["-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]
+            cmd += ["-map", "0:a:0"]
+            if cover:
+                # The cover goes in as an ID3 picture (APIC, "front cover"), as music players expect.
+                cmd += ["-map", f"{len(streams)}:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
+                        "-metadata:s:v:0", "title=Album cover", "-metadata:s:v:0", "comment=Cover (front)"]
+            else:
+                cmd += ["-vn"]
+            cmd += ["-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]
             if (info.get("audio_channels") or 2) > 2:
                 cmd += ["-ac", "2"]  # MP3 is stereo at most; some videos have 5.1 audio
             cmd += ["-f", "mp3"]
         if fmt != "gif":
-            cmd += ["-metadata", f"title={title}", "-metadata", f"artist={artist}"]
+            for key, value in song_tags(info, title).items():
+                cmd += ["-metadata", f"{key}={value}"]
         cmd.append(str(part))
 
         try:
@@ -483,8 +568,9 @@ def handle_download(message):
         end = message.get("end")
         end = None if end is None else float(end)
         fmt = message.get("format") if message.get("format") in ("mp4", "gif") else "mp3"
-        log(f"download {fmt} {message.get('url')} {start}-{end}")
-        path = download.run(message.get("url", ""), start, end, fmt)
+        cover_art = message.get("cover") is not False  # the popup's "Cover art in MP3s", on unless switched off
+        log(f"download {fmt} {message.get('url')} {start}-{end}{'' if cover_art or fmt != 'mp3' else ' (no cover)'}")
+        path = download.run(message.get("url", ""), start, end, fmt, cover_art)
         log(f"saved {path}")
         send({"type": "done", "file": str(path)})
     except Cancelled:

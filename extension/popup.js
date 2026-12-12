@@ -105,10 +105,11 @@ async function init() {
   document.body.classList.toggle('popout', popout);
   $('popout').hidden = popout;
   $('version').textContent = `v${chrome.runtime.getManifest().version}`;
-  const { format, playerButtons, buttonsPosition, arrowsOnHover } = await chrome.storage.local.get(SETTINGS);
+  const { format, playerButtons, buttonsPosition, arrowsOnHover, coverArt } = await chrome.storage.local.get(SETTINGS);
   document.querySelector(`input[name=format][value=${format}]`).checked = true;
   renderPlayerButtons(playerButtons, buttonsPosition);
   $('arrows-on-hover').checked = arrowsOnHover;
+  $('cover-art').checked = coverArt;
   renderFormat();
   await loadTarget();
   const { job: stored } = await shared.get('job');
@@ -372,6 +373,7 @@ function renderPlayerButtons(on, position) {
 }
 
 $('arrows-on-hover').addEventListener('change', (event) => chrome.storage.local.set({ arrowsOnHover: event.target.checked }));
+$('cover-art').addEventListener('change', (event) => chrome.storage.local.set({ coverArt: event.target.checked }));
 
 $('player-buttons').addEventListener('change', (event) => {
   chrome.storage.local.set({ playerButtons: event.target.checked });
@@ -411,6 +413,7 @@ chrome.storage.local.onChanged.addListener((changes) => {
     renderPlayerButtons(on, changes.buttonsPosition?.newValue);
   }
   if (changes.arrowsOnHover) $('arrows-on-hover').checked = changes.arrowsOnHover.newValue ?? SETTINGS.arrowsOnHover;
+  if (changes.coverArt) $('cover-art').checked = changes.coverArt.newValue ?? SETTINGS.coverArt;
 });
 
 init();

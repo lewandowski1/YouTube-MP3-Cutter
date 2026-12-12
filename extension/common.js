@@ -7,6 +7,7 @@ export const SETTINGS = {
   playerButtons: true,      // Start/End/Download buttons on the YouTube player
   buttonsPosition: 'bar',   // 'video', 'bar' or 'below'
   arrowsOnHover: true,      // the ‹ › next to Start and End only show while pointed at
+  coverArt: true,           // MP3s get the video's thumbnail as cover art (the helper adds ~50 KB)
 };
 
 // Where the popup, the player buttons and the background share the current download ("job") and

@@ -1,7 +1,7 @@
 // Owns the connection to the native helper so a download keeps running after the popup closes.
 // The current job lives in shared storage (see sharedStorage in common.js), which the popup and
 // player buttons render from.
-import { HOST, friendlyError, sharedStorage } from './common.js';
+import { HOST, SETTINGS, friendlyError, sharedStorage } from './common.js';
 
 // The extension API: `browser` in Firefox, `chrome` in Chrome. Both return promises.
 const chrome = globalThis.browser ?? globalThis.chrome;
@@ -63,7 +63,10 @@ function startJob({ url, start, end, title, format }) {
     port = null;
     if (job?.status === 'running') update({ status: 'error', error: friendlyError(reason) });
   });
-  port.postMessage({ action: 'download', url, start, end, format });
+  // "cover": the popup's cover art switch. A helper from before 1.4.0 ignores it.
+  chrome.storage.local.get({ coverArt: SETTINGS.coverArt }).then(({ coverArt }) => {
+    port?.postMessage({ action: 'download', url, start, end, format, cover: coverArt });
+  });
   return { ok: true };
 }
 
