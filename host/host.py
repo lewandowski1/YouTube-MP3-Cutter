@@ -144,6 +144,62 @@ def downloads_dir():
     return Path.home() / "Downloads"
 
 
+def output_dir(chosen=None):
+    """Where files go: the folder chosen in the toolbar panel, else config.json's output_dir, else
+    Downloads."""
+    if not chosen:
+        return Path(config.get("output_dir") or downloads_dir())
+    path = Path(chosen)
+    if not path.is_absolute():
+        raise UserError("The folder chosen in the toolbar panel isn't a full path. Choose it again there.")
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise UserError(f"Can't save to {path}. Choose another folder in the toolbar panel, or go back to Downloads.")
+    if not os.access(path, os.W_OK):
+        raise UserError(f"Can't save to {path}: it's read-only. Choose another folder in the toolbar panel.")
+    return path
+
+
+def choose_folder(start=None):
+    """Asks where to save files, in the system's own folder dialog. Answers with the folder, or with
+    "cancelled" when the dialog is closed."""
+    first = Path(start) if start and Path(start).is_dir() else output_dir()
+    title = "Where should YouTube MP3 Cutter save files?"
+    path = None
+    if sys.platform == "darwin":
+        # Asked of the app in front (the browser), so the dialog shows on top of it.
+        script = (f"tell application (path to frontmost application as text) to POSIX path of "
+                  f"(choose folder with prompt {json.dumps(title)} default location (POSIX file {json.dumps(str(first))}))")
+        result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        path = result.stdout.strip() if result.returncode == 0 else None
+    else:
+        dialogs = [] if os.name == "nt" else [
+            ["zenity", "--file-selection", "--directory", f"--title={title}", f"--filename={first}/"],
+            ["kdialog", "--getexistingdirectory", str(first), "--title", title],
+        ]
+        tool = next((d for d in dialogs if shutil.which(d[0])), None)
+        if tool:
+            result = subprocess.run(tool, capture_output=True, text=True)
+            path = result.stdout.strip() if result.returncode == 0 else None
+        else:
+            import tkinter
+            from tkinter import filedialog
+
+            # A hidden window that stays on top, so the dialog doesn't open behind the browser.
+            root = tkinter.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            root.update()
+            try:
+                path = filedialog.askdirectory(parent=root, initialdir=str(first), title=title, mustexist=True)
+            finally:
+                root.destroy()
+    if not path:
+        return {"type": "cancelled"}
+    return {"type": "folder", "path": str(Path(path))}
+
+
 def safe_name(title):
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title)
     name = re.sub(r"\s+", " ", name).strip(" .")
@@ -341,6 +397,7 @@ class Download:
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
         self.proc = None
+        self.folder = None  # where to save, from the toolbar panel; None for the usual place
 
     def cancel(self):
         with self.lock:
@@ -436,7 +493,7 @@ class Download:
         return json.loads(out.decode("utf-8"))
 
     def encode(self, ffmpeg, info, streams, title, start, end, fmt, cover=None):
-        out_dir = Path(config.get("output_dir") or downloads_dir())
+        out_dir = output_dir(self.folder)
         out_dir.mkdir(parents=True, exist_ok=True)
         duration = info.get("duration")
         whole = start == 0 and end is None
@@ -569,6 +626,7 @@ def handle_download(message):
         end = None if end is None else float(end)
         fmt = message.get("format") if message.get("format") in ("mp4", "gif") else "mp3"
         cover_art = message.get("cover") is not False  # the popup's "Cover art in MP3s", on unless switched off
+        download.folder = message.get("folder") or None  # the popup's "Save to"; Downloads without one
         log(f"download {fmt} {message.get('url')} {start}-{end}{'' if cover_art or fmt != 'mp3' else ' (no cover)'}")
         path = download.run(message.get("url", ""), start, end, fmt, cover_art)
         log(f"saved {path}")
@@ -584,7 +642,8 @@ def handle_download(message):
 def ping():
     from yt_dlp.version import __version__ as ytdlp_version
 
-    return {"type": "pong", "ytdlp": ytdlp_version, "ffmpeg": find_ffmpeg()}
+    # "folders": this helper can ask for a folder and save there (the toolbar panel's "Save to").
+    return {"type": "pong", "ytdlp": ytdlp_version, "ffmpeg": find_ffmpeg(), "folders": True}
 
 
 def reveal(file):
@@ -619,6 +678,8 @@ def main():
             send(ping())
         elif action == "reveal":
             send(reveal(message.get("file")))
+        elif action == "choose_folder":
+            send(choose_folder(message.get("start")))
         else:
             send({"type": "error", "message": f"Unknown action: {action}"})
     except Exception as e:

@@ -8,6 +8,7 @@ export const SETTINGS = {
   buttonsPosition: 'bar',   // 'video', 'bar' or 'below'
   arrowsOnHover: true,      // the ‹ › next to Start and End only show while pointed at
   coverArt: true,           // MP3s get the video's thumbnail as cover art (the helper adds ~50 KB)
+  folder: '',               // where the helper saves files: a full path, or '' for the Downloads folder
 };
 
 // Where the popup, the player buttons and the background share the current download ("job") and

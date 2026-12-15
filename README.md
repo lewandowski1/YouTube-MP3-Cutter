@@ -1,6 +1,6 @@
 # YouTube MP3 Cutter
 
-A Chrome extension that saves part of a YouTube video as an MP3 (audio), an MP4 (video) or a GIF. You pick a start and end time, click **Download**, and the clip is saved to your Downloads folder.
+A Chrome extension that saves part of a YouTube video as an MP3 (audio), an MP4 (video) or a GIF. You pick a start and end time, click **Download**, and the clip is saved to your Downloads folder, or to any folder you choose.
 
 Chrome extensions can't download YouTube's streams by themselves, so the extension works with a small local helper app (`host/`). The helper uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) to find the streams and ffmpeg to cut and encode them. Cuts are exact (to the sample for audio, to the frame for video), and only the part of the stream that's needed gets downloaded.
 
@@ -20,7 +20,7 @@ Chrome extensions can't download YouTube's streams by themselves, so the extensi
 
 1. Open a YouTube video and click the extension icon.
 2. Set **Start** and **End**. Type a time (`1:23`, `1:23.5`, `83`, `2m30s`), or press **Now** to use the video's current position. Once one of them is filled in, the other one follows the video's current time while it's empty, which its grey placeholder shows. Leave both empty to download the whole video.
-3. Pick **MP3 audio**, **MP4 video** or **GIF**, then click **Download**. The file is saved as `Title [1m23s-2m45s].mp3` (or `.mp4`, `.gif`) in your Downloads folder, or as `Title.mp3` for the whole video.
+3. Pick **MP3 audio**, **MP4 video** or **GIF**, then click **Download**. The file is saved as `Title [1m23s-2m45s].mp3` (or `.mp4`, `.gif`) in your Downloads folder (or the folder chosen under **Save to**), or as `Title.mp3` for the whole video.
 
 The popup remembers your times for each video, even though it closes when you click back into the page. You can close it while a download runs, and you'll get a notification when the file is saved. If you open the popup on a page that isn't a YouTube video, it asks for a YouTube link instead.
 
@@ -61,6 +61,12 @@ Click the pop-out button (↗) in the popup's top-right corner to open the cutte
 
 Chrome can't keep extension windows on top of other windows, so put the pop-out beside the browser window or on a second screen.
 
+### Where files go
+
+**Save to** in the popup says where clips are saved: **Downloads** at first. **Change…** opens your system's own folder picker, and any folder works, since the helper app writes the files itself. **Use Downloads** goes back. The choice is kept in the extension's storage, and the helper creates the folder again if it's gone. The dialog is asked for through the background script, because the popup closes as soon as the dialog takes the focus.
+
+A helper from before 1.5.0 can't open the picker and saves to Downloads whatever the popup says: double-click **Install helper** in the new download to update it.
+
 ### MP3 notes
 
 MP3s are tagged so music players show them properly:
@@ -92,7 +98,7 @@ The helper writes errors to `host\host.log`.
 
 `host\config.json` is created by the installer. You can add:
 
-- `output_dir`: save somewhere other than Downloads (on a Mac, for example `"/Users/you/Music/Clips"`).
+- `output_dir`: save somewhere other than Downloads when the popup's **Save to** says Downloads (on a Mac, for example `"/Users/you/Music/Clips"`). A folder chosen in the popup comes first.
 - `mp4_max_height`: the highest video resolution for MP4 clips (default `1080`). Higher resolutions encode more slowly.
 - `gif_width`: GIF width in pixels (default `480`). The height follows the video's shape.
 - `gif_fps`: GIF frames per second (default `15`). Lower values give smaller files and choppier motion.

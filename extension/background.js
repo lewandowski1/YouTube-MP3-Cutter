@@ -63,9 +63,10 @@ function startJob({ url, start, end, title, format }) {
     port = null;
     if (job?.status === 'running') update({ status: 'error', error: friendlyError(reason) });
   });
-  // "cover": the popup's cover art switch. A helper from before 1.4.0 ignores it.
-  chrome.storage.local.get({ coverArt: SETTINGS.coverArt }).then(({ coverArt }) => {
-    port?.postMessage({ action: 'download', url, start, end, format, cover: coverArt });
+  // "cover": the popup's cover art switch. A helper from before 1.4.0 ignores it. "folder": the
+  // popup's Save to; a helper from before 1.5.0 ignores it and saves to Downloads.
+  chrome.storage.local.get({ coverArt: SETTINGS.coverArt, folder: SETTINGS.folder }).then(({ coverArt, folder }) => {
+    port?.postMessage({ action: 'download', url, start, end, format, cover: coverArt, ...(folder && { folder }) });
   });
   return { ok: true };
 }
@@ -133,7 +134,36 @@ async function revealFromNotification(notificationId) {
 chrome.notifications.onClicked.addListener(revealFromNotification);
 chrome.notifications.onButtonClicked?.addListener(revealFromNotification);
 
+// The helper asks for a folder in the system's own dialog. Asked from here, not from the popup: the
+// popup closes as soon as the dialog takes the focus, and the answer would be lost with it. The
+// folder is kept in storage, where the popup reads it.
+let choosing = null;
+function chooseFolder() {
+  choosing ??= new Promise((resolve) => {
+    const asked = chrome.runtime.connectNative(HOST);
+    let answered = false;
+    asked.onMessage.addListener(async (msg) => {
+      answered = true;
+      if (msg.type === 'folder' && msg.path) await chrome.storage.local.set({ folder: msg.path });
+      resolve(msg.type === 'error' && /unknown action/i.test(msg.message ?? '') ? { type: 'old-helper' } : msg);
+      asked.disconnect();
+    });
+    asked.onDisconnect.addListener((closed) => {
+      const reason = (closed?.error ?? chrome.runtime.lastError)?.message;
+      if (!answered) resolve({ type: 'error', message: friendlyError(reason) });
+    });
+    chrome.storage.local.get({ folder: SETTINGS.folder }).then(({ folder }) => {
+      asked.postMessage({ action: 'choose_folder', ...(folder && { start: folder }) });
+    });
+  }).finally(() => (choosing = null));
+  return choosing;
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === 'choose-folder') {
+    chooseFolder().then(sendResponse);
+    return true;
+  }
   if (msg.type === 'start') {
     sendResponse(startJob(msg));
   } else if (msg.type === 'cancel') {

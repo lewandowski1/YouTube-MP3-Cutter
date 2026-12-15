@@ -252,6 +252,37 @@ button:disabled {
   gap: 10px;
 }
 
+/* Where the helper saves files: the folder's name, and buttons to change it. */
+.save-to {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.save-label {
+  flex: none;
+}
+
+.folder-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-to .link {
+  flex: none;
+}
+
+.link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .setting {
   display: flex;
   align-items: center;

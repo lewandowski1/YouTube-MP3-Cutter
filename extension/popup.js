@@ -105,7 +105,9 @@ async function init() {
   document.body.classList.toggle('popout', popout);
   $('popout').hidden = popout;
   $('version').textContent = `v${chrome.runtime.getManifest().version}`;
-  const { format, playerButtons, buttonsPosition, arrowsOnHover, coverArt } = await chrome.storage.local.get(SETTINGS);
+  const { format, playerButtons, buttonsPosition, arrowsOnHover, coverArt, folder: savedFolder } = await chrome.storage.local.get(SETTINGS);
+  folder = savedFolder;
+  renderFolder();
   document.querySelector(`input[name=format][value=${format}]`).checked = true;
   renderPlayerButtons(playerButtons, buttonsPosition);
   $('arrows-on-hover').checked = arrowsOnHover;
@@ -313,6 +315,9 @@ async function checkHelper() {
       banner.textContent = `The helper app can't find ffmpeg. To fix it, ${RUN_INSTALLER} again.`;
       banner.hidden = false;
     }
+    // A helper from before 1.5.0 saves to Downloads whatever the popup says.
+    helperSavesAnywhere = res?.folders === true;
+    renderFolder();
   } catch (err) {
     helperMissing = true;
     banner.textContent = friendlyError(err.message);
@@ -375,6 +380,39 @@ function renderPlayerButtons(on, position) {
 $('arrows-on-hover').addEventListener('change', (event) => chrome.storage.local.set({ arrowsOnHover: event.target.checked }));
 $('cover-art').addEventListener('change', (event) => chrome.storage.local.set({ coverArt: event.target.checked }));
 
+// ---------- where files go ----------
+
+let folder = SETTINGS.folder;
+let helperSavesAnywhere = true;
+const UPDATE_HELPER = `To save anywhere but Downloads, update the helper app: download the new zip from nikma.xyz and ${RUN_INSTALLER}.`;
+
+// The folder's own name, with the whole path on hover.
+function renderFolder() {
+  $('folder-name').textContent = folder ? folder.split(/[\\/]/).filter(Boolean).pop() ?? folder : 'Downloads';
+  $('folder-name').title = folder || 'Your Downloads folder';
+  $('reset-folder').hidden = !folder;
+  if (folder && !helperSavesAnywhere) showFolderHint(UPDATE_HELPER);
+}
+
+function showFolderHint(text) {
+  $('folder-hint').textContent = text;
+  $('folder-hint').hidden = !text;
+}
+
+$('choose-folder').addEventListener('click', async () => {
+  showFolderHint('');
+  $('choose-folder').disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'choose-folder' });
+    if (res?.type === 'old-helper') showFolderHint(UPDATE_HELPER);
+    else if (res?.type === 'error') showFolderHint(res.message);
+  } finally {
+    $('choose-folder').disabled = false;
+  }
+});
+
+$('reset-folder').addEventListener('click', () => chrome.storage.local.set({ folder: '' }));
+
 $('player-buttons').addEventListener('change', (event) => {
   chrome.storage.local.set({ playerButtons: event.target.checked });
   renderPlayerButtons(event.target.checked);
@@ -414,6 +452,11 @@ chrome.storage.local.onChanged.addListener((changes) => {
   }
   if (changes.arrowsOnHover) $('arrows-on-hover').checked = changes.arrowsOnHover.newValue ?? SETTINGS.arrowsOnHover;
   if (changes.coverArt) $('cover-art').checked = changes.coverArt.newValue ?? SETTINGS.coverArt;
+  if (changes.folder) {
+    folder = changes.folder.newValue ?? SETTINGS.folder;
+    showFolderHint('');
+    renderFolder();
+  }
 });
 
 init();
