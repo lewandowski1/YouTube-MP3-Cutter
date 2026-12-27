@@ -31,6 +31,10 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 YOUTUBE_URL = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/")
 CHILD_ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 INSTALLER = "host\\install.ps1" if os.name == "nt" else "host/install.sh"
+# How to update the helper, in the words the toolbar panel uses (see common.js).
+UPDATE_HELPER = {"win32": 'double-click "Install helper (Windows)" in the folder you unzipped',
+                 "darwin": 'double-click "Install helper (Mac)" in the folder you unzipped'}.get(
+                     sys.platform, "run bash host/install.sh")
 
 
 def tls_context():
@@ -53,6 +57,14 @@ config = {}
 
 class UserError(Exception):
     """An error whose message is shown to the user as-is."""
+
+
+class Refused(UserError):
+    """YouTube answered 403 to a stream's address. A newly looked up address often works."""
+
+    def __init__(self):
+        super().__init__(f"YouTube refused the download. If it keeps happening, {UPDATE_HELPER} "
+                         "to update the helper, then try again.")
 
 
 class Cancelled(Exception):
@@ -164,6 +176,9 @@ def output_dir(chosen=None):
 def choose_folder(start=None):
     """Asks where to save files, in the system's own folder dialog. Answers with the folder, or with
     "cancelled" when the dialog is closed."""
+    # The browser closes the connection when it quits or the extension reloads: nobody is left to
+    # answer then, so the dialog goes too.
+    threading.Thread(target=lambda: (read_exact(1), os._exit(0)), daemon=True).start()
     first = Path(start) if start and Path(start).is_dir() else output_dir()
     title = "Where should YouTube MP3 Cutter save files?"
     path = None
@@ -337,6 +352,7 @@ class StreamProxy:
                 pass
 
         self.remote_url, self.headers, self.size = remote_url, headers, size
+        self.refused = False  # YouTube answered 403; ffmpeg only sees the stream end
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -368,6 +384,7 @@ class StreamProxy:
         except ConnectionError:
             pass  # ffmpeg hung up, which it does whenever it seeks
         except Exception as e:
+            self.refused = self.refused or getattr(e, "code", None) == 403
             log(f"proxy gave up at byte range {first}-{last}: {e}")
 
     def read_upstream(self, first, last):
@@ -386,10 +403,14 @@ class StreamProxy:
                     raise OSError("YouTube returned no data")
             except (OSError, http.client.HTTPException) as e:
                 failures += 1
-                if failures > 3:
+                # Asking again for an address that YouTube refuses rarely helps: once, then a new one.
+                if failures > (1 if getattr(e, "code", None) == 403 else 3):
                     raise
                 log(f"upstream error at byte {position}, retrying: {e}")
                 time.sleep(1)
+
+
+REFUSED_TRIES = 4  # with an outdated yt-dlp, YouTube refuses about one address in three
 
 
 class Download:
@@ -428,6 +449,17 @@ class Download:
         if fmt == "gif" and end is not None:
             check_gif_length(end - start)  # before the lookup, so a too-long GIF fails right away
 
+        for tries_left in range(REFUSED_TRIES - 1, -1, -1):
+            try:
+                return self.attempt(ffmpeg, url, start, end, fmt, cover_art)
+            except Refused:
+                if not tries_left:
+                    raise
+                log("YouTube refused the stream; looking it up again")
+                if self.cancelled.wait(1):
+                    raise Cancelled
+
+    def attempt(self, ffmpeg, url, start, end, fmt, cover_art):
         send({"type": "status", "phase": "resolving"})
         info = self.resolve(url, fmt)
         streams = info.get("requested_formats") or [info]  # MP4 downloads use separate video and audio streams
@@ -590,11 +622,13 @@ class Download:
             part.unlink(missing_ok=True)
         if self.cancelled.is_set():
             raise Cancelled
+        if failed and any(proxy.refused for proxy in proxies):
+            raise Refused
         if code != 0:
             log(f"ffmpeg failed ({code}):\n" + "\n".join(errors))
             detail = next((line for line in reversed(errors) if line.strip()), "")
             if "403" in detail:
-                raise UserError(f"YouTube refused the download (403). Try again, or re-run {INSTALLER} to update yt-dlp.")
+                raise Refused
             raise UserError(f"ffmpeg failed: {detail or f'exit code {code}'}")
         if failed:
             log(f"stream ended early: got {encoded:.1f}s of {total:.1f}s\n" + "\n".join(errors))

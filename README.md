@@ -63,7 +63,7 @@ Chrome can't keep extension windows on top of other windows, so put the pop-out 
 
 ### Where files go
 
-**Save to** in the popup says where clips are saved: **Downloads** at first. **Change…** opens your system's own folder picker, and any folder works, since the helper app writes the files itself. **Use Downloads** goes back. The choice is kept in the extension's storage, and the helper creates the folder again if it's gone. The dialog is asked for through the background script, because the popup closes as soon as the dialog takes the focus.
+**Save to**, under the Download button, says where clips are saved: **Downloads** at first. Click it to open your system's own folder picker. Any folder works, since the helper app writes the files itself. The arrow next to **Change** goes back to Downloads. The choice is kept in the extension's storage, and the helper creates the folder again if it's gone. The dialog is asked for through the background script, because the popup can close when the dialog takes the focus; the popup then opens again once a folder is chosen (where the browser allows it).
 
 A helper from before 1.5.0 can't open the picker and saves to Downloads whatever the popup says: double-click **Install helper** in the new download to update it.
 
@@ -91,6 +91,10 @@ The 30-second limit also keeps the helper's memory use in check: it holds all fr
 ## When downloads stop working
 
 YouTube changes things regularly, and yt-dlp releases fixes soon after. Double-click **Install helper** again to update it (or run `host\install.ps1` / `host/install.sh`). Your settings in `host\config.json` are kept.
+
+With an outdated yt-dlp, YouTube refuses some of the downloads (403). The helper then looks the video up again, up to three more times, before it says so.
+
+After replacing the files with a newer version, reload the extension: the popup shows **Reload** when the files are newer than the version that's running. Until then the browser shows the new popup but keeps running the old background script.
 
 The helper writes errors to `host\host.log`.
 

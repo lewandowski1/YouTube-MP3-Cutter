@@ -159,9 +159,25 @@ function chooseFolder() {
   return choosing;
 }
 
+// Opens the popup again after the folder picker closed it, so it shows the folder. The browser only
+// does that once its window has the focus back, which takes a moment. Not every browser allows it.
+async function reopenPopup() {
+  for (let tries = 0; tries < 5; tries++) {
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      if ((await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length) return;
+      await chrome.action.openPopup();
+      return;
+    } catch {}
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'choose-folder') {
-    chooseFolder().then(sendResponse);
+    chooseFolder().then((answer) => {
+      sendResponse(answer);
+      if (msg.reopen && answer.type !== 'error') reopenPopup();
+    });
     return true;
   }
   if (msg.type === 'start') {

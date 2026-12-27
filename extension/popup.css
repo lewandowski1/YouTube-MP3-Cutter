@@ -95,6 +95,30 @@ h1 {
   color: var(--error);
 }
 
+/* The browser still runs the version from before the files were replaced. */
+.update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.pill.reload {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.pill.reload:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
 .video {
   margin-bottom: 12px;
   padding: 8px 10px;
@@ -252,35 +276,113 @@ button:disabled {
   gap: 10px;
 }
 
-/* Where the helper saves files: the folder's name, and buttons to change it. */
+/* Where the helper saves files. The whole card opens the folder picker: Change's ::after covers it. */
 .save-to {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  color: var(--text);
-  font-size: 12px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  transition: border-color 0.15s;
 }
 
-.save-label {
+.save-to:hover {
+  border-color: var(--border);
+}
+
+.folder-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: var(--accent);
+}
+
+.folder {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.folder-label {
+  display: flex;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.folder-label span:first-child {
   flex: none;
 }
 
-.folder-name {
+/* Where the folder is. A long path loses its start, not its end (direction), and the bdi in it keeps
+   the path itself left to right. */
+.folder-parent {
   min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-name {
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.save-to .link {
+.pill {
   flex: none;
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.link:disabled {
-  opacity: 0.5;
-  cursor: default;
+.pill:hover:not(:disabled),
+.save-to:hover #choose-folder:not(:disabled) {
+  border-color: var(--muted);
+}
+
+#choose-folder::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+/* Above the card's own click area. */
+#reset-folder {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0 -4px 0 0;
+}
+
+#reset-folder:hover {
+  background: var(--border);
+}
+
+.folder-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.folder-hint span,
+.update span {
+  flex: 1;
+  min-width: 0;
 }
 
 .setting {

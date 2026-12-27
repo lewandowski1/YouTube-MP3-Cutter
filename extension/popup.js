@@ -117,6 +117,7 @@ async function init() {
   const { job: stored } = await shared.get('job');
   renderJob(stored);
   checkHelper();
+  checkVersion();
 
   // Keep an empty (following) time in step with playback.
   setInterval(() => {
@@ -282,6 +283,7 @@ function showHintError(message) {
 function renderJob(next) {
   job = next ?? null;
   $('job').hidden = !job;
+  renderReload();
   validate();
   if (!job) return;
 
@@ -386,32 +388,75 @@ let folder = SETTINGS.folder;
 let helperSavesAnywhere = true;
 const UPDATE_HELPER = `To save anywhere but Downloads, update the helper app: download the new zip from nikma.xyz and ${RUN_INSTALLER}.`;
 
-// The folder's own name, with the whole path on hover.
+// The folder's own name, with the folder it's in above it, and the whole path on hover.
 function renderFolder() {
-  $('folder-name').textContent = folder ? folder.split(/[\\/]/).filter(Boolean).pop() ?? folder : 'Downloads';
-  $('folder-name').title = folder || 'Your Downloads folder';
+  const [, parent, name] = folder.match(/^(.*?)[\\/]*([^\\/]+)[\\/]*$/) ?? [];
+  $('folder-name').textContent = folder ? name ?? folder : 'Downloads';
+  $('folder-parent').hidden = !parent;
+  const path = document.createElement('bdi');
+  path.textContent = parent ?? '';
+  $('folder-parent').replaceChildren(path);
+  $('choose-folder').title = folder ? `${folder}\nClick to choose another folder` : 'Your Downloads folder. Click to choose another';
   $('reset-folder').hidden = !folder;
   if (folder && !helperSavesAnywhere) showFolderHint(UPDATE_HELPER);
 }
 
-function showFolderHint(text) {
-  $('folder-hint').textContent = text;
+function showFolderHint(text, reload = false) {
+  $('folder-hint-text').textContent = text;
+  $('folder-hint').querySelector('.reload').hidden = !reload;
   $('folder-hint').hidden = !text;
 }
 
 $('choose-folder').addEventListener('click', async () => {
   showFolderHint('');
   $('choose-folder').disabled = true;
+  $('choose-folder').textContent = 'Choosing…';
   try {
-    const res = await chrome.runtime.sendMessage({ type: 'choose-folder' });
-    if (res?.type === 'old-helper') showFolderHint(UPDATE_HELPER);
-    else if (res?.type === 'error') showFolderHint(res.message);
+    // "reopen": the popup closes when the folder picker opens, so background.js opens it again.
+    const res = await chrome.runtime.sendMessage({ type: 'choose-folder', reopen: !popout });
+    // A background script from before 1.5.0, still running, gives no answer at all.
+    if (!res) showFolderHint(OLD_VERSION_RUNNING, true);
+    else if (res.type === 'old-helper') showFolderHint(UPDATE_HELPER);
+    else if (res.type === 'error') showFolderHint(res.message);
+  } catch (err) {
+    showFolderHint(friendlyError(err.message));
   } finally {
     $('choose-folder').disabled = false;
+    $('choose-folder').textContent = 'Change';
   }
 });
 
 $('reset-folder').addEventListener('click', () => chrome.storage.local.set({ folder: '' }));
+
+// ---------- new files, old version running ----------
+
+// An extension loaded from a folder reads this panel from disk each time it opens, but keeps running
+// its old background script and manifest until it's reloaded. New files in that folder then give a
+// new panel talking to an old background script, which ignores what it doesn't know.
+const OLD_VERSION_RUNNING = 'Your browser is still running the old version of this extension. Reload it to finish the update.';
+
+async function checkVersion() {
+  try {
+    const { version } = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
+    const running = chrome.runtime.getManifest().version;
+    if (version === running) return;
+    $('update-text').textContent = `Version ${version} is ready, but ${running} is still running.`;
+    $('update').hidden = false;
+  } catch {}
+}
+
+// Reloading would stop a running download.
+function renderReload() {
+  const running = job?.status === 'running';
+  for (const button of document.querySelectorAll('.reload')) {
+    button.disabled = running;
+    button.title = running ? 'Wait until the download is done' : 'Reload the extension';
+  }
+}
+
+for (const button of document.querySelectorAll('.reload')) {
+  button.addEventListener('click', () => chrome.runtime.reload());
+}
 
 $('player-buttons').addEventListener('change', (event) => {
   chrome.storage.local.set({ playerButtons: event.target.checked });
