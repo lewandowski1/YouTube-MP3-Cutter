@@ -74,12 +74,14 @@ html[dark] .ymc-root.ymc-below {
 }
 
 .ymc-root.ymc-below .ymc-mark,
+.ymc-root.ymc-below .ymc-chapter,
 .ymc-root.ymc-below .ymc-status {
   background: rgba(0, 0, 0, 0.05);
   backdrop-filter: none;
 }
 
 html[dark] .ymc-root.ymc-below .ymc-mark,
+html[dark] .ymc-root.ymc-below .ymc-chapter,
 html[dark] .ymc-root.ymc-below .ymc-status {
   background: rgba(255, 255, 255, 0.1);
 }
@@ -106,6 +108,7 @@ html[dark] .ymc-root.ymc-below button:not(.ymc-download):not(.ymc-pick):hover:no
 }
 
 .ymc-mark,
+.ymc-chapter,
 .ymc-root .ymc-download,
 .ymc-status {
   height: 32px;
@@ -238,9 +241,11 @@ html[dark] .ymc-root.ymc-below .ymc-time-input {
   color: #f1f1f1;
 }
 
-/* While a time is being typed, YouTube's controls (and the buttons in them) stay up. */
+/* While a time is being typed or the chapters are listed, YouTube's controls (and the buttons in them) stay up. */
 #movie_player.ymc-editing.ytp-autohide .ytp-chrome-bottom,
-#movie_player.ymc-editing.ytp-autohide .ytp-gradient-bottom {
+#movie_player.ymc-editing.ytp-autohide .ytp-gradient-bottom,
+#movie_player.ymc-listing.ytp-autohide .ytp-chrome-bottom,
+#movie_player.ymc-listing.ytp-autohide .ytp-gradient-bottom {
   opacity: 1 !important;
 }
 
@@ -263,6 +268,177 @@ html[dark] .ymc-root.ymc-below .ymc-time-input {
 
 .ymc-root .ymc-download:hover:not(:disabled) {
   background: #e5484d;
+}
+
+/* "Chapter" and the arrow that lists them all, only on videos with chapters. In the control bar it comes
+   first, so that it takes its room from YouTube's chapter title and the other buttons stay where they
+   are; elsewhere it comes after them, for the same reason. */
+.ymc-chapter {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.ymc-chapter[hidden],
+.ymc-chapters[hidden] {
+  display: none !important;
+}
+
+.ymc-root.ymc-video .ymc-chapter,
+.ymc-root.ymc-below .ymc-chapter {
+  order: 1;
+}
+
+.ymc-root.ymc-video .ymc-status,
+.ymc-root.ymc-below .ymc-status {
+  order: 2;
+}
+
+.ymc-root .ymc-chapter-set {
+  gap: 5px;
+  padding: 0 4px 0 10px;
+  border-radius: 16px 0 0 16px;
+}
+
+.ymc-root .ymc-chapter-more {
+  padding: 0 8px 0 4px;
+  border-radius: 0 16px 16px 0;
+}
+
+.ymc-root.ymc-below .ymc-chapter-more svg {
+  transform: rotate(180deg); /* there, the list opens downwards */
+}
+
+.ymc-root.ymc-narrow .ymc-chapter-name {
+  display: none;
+}
+
+/* A chapter is selected: the bookmark is yellow, like the locks and the clip. */
+.ymc-chapter.on .ymc-chapter-set svg {
+  color: #ffd60a;
+}
+
+.ymc-chapter.on .ymc-chapter-set svg path {
+  fill: currentColor;
+}
+
+html:not([dark]) .ymc-root.ymc-below .ymc-chapter.on .ymc-chapter-set svg {
+  color: #b78600;
+}
+
+.ymc-chapters {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 72;
+  box-sizing: border-box;
+  width: 320px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(28, 28, 28, 0.96);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  color: #f1f1f1;
+  font: 400 13px/1.3 Roboto, Arial, sans-serif;
+  animation: ymc-chapters-in 140ms ease-out;
+}
+
+@keyframes ymc-chapters-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.ymc-root.ymc-bar .ymc-chapters {
+  bottom: calc(100% + 26px);
+}
+
+.ymc-root.ymc-below .ymc-chapters {
+  top: calc(100% + 8px);
+  bottom: auto;
+  z-index: 2100; /* over the page under it */
+}
+
+.ymc-chapters-rows {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.ymc-root .ymc-chapters-row {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 5px;
+  border-radius: 8px;
+}
+
+.ymc-root .ymc-chapters-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ymc-root .ymc-chapters-row.selected,
+.ymc-root .ymc-chapters-row.selected:hover:not(:disabled) {
+  background: rgba(255, 214, 10, 0.18);
+}
+
+.ymc-chapters-picture {
+  flex: none;
+  width: 72px;
+  height: 40px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  object-fit: cover;
+}
+
+span.ymc-chapters-picture {
+  display: none;
+}
+
+.ymc-chapters-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.ymc-chapters-title {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ymc-chapters-time {
+  color: #aaa;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The one that's playing. */
+.ymc-chapters-row.current .ymc-chapters-time::after {
+  content: " · playing";
+  color: #ff5c5c;
+}
+
+.ymc-chapters-hint {
+  padding: 7px 12px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #aaa;
+  font-size: 11px;
+}
+
+/* The selected chapter's name, for a moment. */
+.ymc-status.chapter {
+  color: #ffd60a;
+}
+
+html:not([dark]) .ymc-root.ymc-below .ymc-status.chapter {
+  color: #8a6500;
 }
 
 /* Download, the choice and the "Downloaded" tooltip. */

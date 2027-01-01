@@ -49,6 +49,15 @@ export function formatTime(seconds) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
+// The chapter playing at `time`, as its place in the list; the first one before the first begins.
+export const chapterAt = (chapters, time) => Math.max(0, chapters.findLastIndex((chapter) => chapter.start <= time + 0.05));
+
+// The Start and End of the chapters from place `first` to `last`, as the times are kept in a draft.
+// The last chapter runs to the end of the video.
+export function chapterTimes(chapters, first, last, duration) {
+  return { start: formatTime(chapters[first].start), end: formatTime(Math.min(chapters[last + 1]?.start ?? duration, duration)) };
+}
+
 export function videoIdFromUrl(href) {
   let url;
   try {

@@ -55,6 +55,16 @@ Dragging locks both Start and End.
 
 The times are the same ones the popup uses, and changes on either side show up on the other right away. The buttons hide during ads.
 
+### Chapters
+
+On a video with chapters (the pieces its timeline is cut into, usually from timestamps in the description), a **Chapter** button shows up next to Start and End:
+
+- Click it to select the chapter that's playing: Start and End are set to its edges and locked. Click it again to go back to the times you had before.
+- The arrow next to it lists all chapters, with their pictures, times and lengths. Click one to select it. Shift-click another to select everything from the one to the other.
+- Everything else works as before: after selecting a chapter you can drag its edges, move them with the arrows or unlock them.
+
+The popup has the same for the chapter that's playing. Without chapters, neither shows. When YouTube hasn't made chapters of the timestamps in a video's description, they're read from there.
+
 ### Pop-out mode
 
 Click the pop-out button (↗) in the popup's top-right corner to open the cutter in its own small window. That window stays open while you scrub and play the video, so you can press **Now** for the start, keep watching, and press **Now** again for the end. The pop-out follows the active tab in your browser window, so switching tabs or videos switches what it cuts.

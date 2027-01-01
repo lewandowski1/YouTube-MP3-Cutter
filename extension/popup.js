@@ -1,4 +1,4 @@
-import { HOST, RUN_INSTALLER, SETTINGS, formatTime, friendlyError, parseTime, sharedStorage, videoIdFromUrl } from './common.js';
+import { HOST, RUN_INSTALLER, SETTINGS, chapterAt, chapterTimes, formatTime, friendlyError, parseTime, sharedStorage, videoIdFromUrl } from './common.js';
 
 // The extension API: `browser` in Firefox, `chrome` in Chrome. Both return promises.
 const chrome = globalThis.browser ?? globalThis.chrome;
@@ -18,7 +18,7 @@ const POPOUT_URL = chrome.runtime.getURL('popup.html?popout=1');
 const popout = location.href === POPOUT_URL;
 
 let tab = null; // the active tab, only when it's showing a YouTube video
-const video = { id: null, title: '', duration: null, time: null };
+const video = { id: null, title: '', duration: null, time: null, chapters: [] };
 let targetLoaded = false;
 let draftKey = 'draft:link';
 let helperMissing = false;
@@ -31,11 +31,18 @@ function playerState() {
   const player = document.querySelector(shorts ? '#shorts-player' : '#movie_player');
   const media = player?.querySelector('video') ?? document.querySelector('video');
   const data = player?.getVideoData?.() ?? {};
+  // Answered by player-bridge.js, on the pages it runs on.
+  let chapters = null;
+  const listen = (event) => { chapters = JSON.parse(event.detail); };
+  document.addEventListener('ymc:chapters', listen);
+  document.dispatchEvent(new CustomEvent('ymc:ask-chapters'));
+  document.removeEventListener('ymc:chapters', listen);
   return {
     time: player?.getCurrentTime?.() ?? media?.currentTime ?? null,
     duration: player?.getDuration?.() || media?.duration || null,
     title: data.title || null,
     videoId: data.video_id || null,
+    chapters: chapters && chapters.videoId === data.video_id ? chapters.chapters : [],
   };
 }
 
@@ -77,6 +84,8 @@ async function loadTarget() {
     video.title = '';
     video.duration = null;
     video.time = null;
+    video.chapters = [];
+    beforeChapter = null;
     draftKey = id ? `draft:${id}` : 'draft:link';
   }
   if (tab) {
@@ -86,6 +95,7 @@ async function loadTarget() {
       video.title = state.title || video.title;
       video.duration = state.duration || video.duration;
       video.time = state.time ?? video.time;
+      video.chapters = state.chapters ?? [];
     }
   }
 
@@ -119,9 +129,11 @@ async function init() {
   checkHelper();
   checkVersion();
 
-  // Keep an empty (following) time in step with playback.
+  // Keep an empty (following) time in step with playback. Otherwise look about once a second: for the
+  // chapter that's playing, and for what the page didn't know yet when this opened.
+  let ticks = 0;
   setInterval(() => {
-    if (following()) refreshLiveTime();
+    if (tab && (following() || ++ticks % 4 === 0)) refreshLiveTime();
   }, 300);
 
   if (popout) {
@@ -189,7 +201,14 @@ async function refreshLiveTime() {
   const state = await readPlayer();
   if (state?.time == null) return;
   video.time = state.time;
-  validate();
+  video.chapters = state.chapters ?? [];
+  const late = state.duration && !video.duration;
+  if (late) {
+    video.duration = state.duration;
+    renderVideo();
+  }
+  if (late || following()) validate();
+  else renderChapter();
 }
 
 async function loadDraft() {
@@ -258,6 +277,7 @@ function readForm() {
 
 function validate() {
   renderPlaceholders();
+  renderChapter();
   const form = readForm();
   for (const id of ['url', 'start', 'end']) {
     $(id).setAttribute('aria-invalid', String(form.field === id && !form.soft));
@@ -334,6 +354,43 @@ for (const id of ['url', 'start', 'end']) {
     validate();
   });
 }
+
+// ---------- chapters ----------
+// The same as the player's Chapter button (see "Chapters" in content.js), for the chapter that's playing.
+
+let beforeChapter = null; // the times from before it was selected
+
+const isSelected = (times) => $('start').value.trim() === times.start && $('end').value.trim() === times.end;
+
+function currentChapter() {
+  if (!tab || !video.chapters.length || !video.duration) return null;
+  const at = chapterAt(video.chapters, video.time ?? 0);
+  return { title: video.chapters[at].title, times: chapterTimes(video.chapters, at, at, video.duration) };
+}
+
+function renderChapter() {
+  const chapter = currentChapter();
+  $('chapter').hidden = !chapter;
+  if (!chapter) return;
+  const on = isSelected(chapter.times);
+  $('chapter').classList.toggle('on', on);
+  $('chapter').title = on ? 'Click again for your own times' : 'Set Start and End to this chapter';
+  $('chapter-label').textContent = on ? 'Chapter selected' : 'Select this chapter';
+  $('chapter-name').textContent = chapter.title;
+  $('chapter-time').textContent = `${chapter.times.start} – ${chapter.times.end}`;
+}
+
+$('chapter').addEventListener('click', () => {
+  const chapter = currentChapter();
+  if (!chapter) return;
+  const mine = { start: $('start').value, end: $('end').value };
+  const next = isSelected(chapter.times) ? beforeChapter ?? { start: '', end: '' } : chapter.times;
+  beforeChapter = next === chapter.times ? mine : null;
+  $('start').value = next.start;
+  $('end').value = next.end;
+  saveDraft();
+  validate();
+});
 
 for (const button of document.querySelectorAll('.now')) {
   button.addEventListener('click', async () => {

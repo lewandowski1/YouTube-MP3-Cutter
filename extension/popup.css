@@ -222,6 +222,69 @@ button:disabled {
   border-color: var(--muted);
 }
 
+/* The chapter that's playing. Click: Start and End go to its edges. */
+.chapter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chapter[hidden] {
+  display: none;
+}
+
+.chapter:hover {
+  border-color: var(--muted);
+}
+
+.chapter > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.chapter.on > svg {
+  color: #e0a800;
+}
+
+.chapter.on > svg path {
+  fill: currentColor;
+}
+
+.chapter-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chapter-label,
+.chapter-time {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chapter-name {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chapter-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A row of radio buttons drawn as one switch (MP3/MP4, button position). */
 .segmented {
   display: grid;

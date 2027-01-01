@@ -18,7 +18,7 @@
   const superseded = () => document.documentElement.dataset.ymcInstance !== instance || !chrome.runtime?.id;
   let dead = false;
 
-  const { SETTINGS, formatTime, parseTime, sharedStorage, videoIdFromUrl } = await import(chrome.runtime.getURL('common.js'));
+  const { SETTINGS, chapterAt, chapterTimes, formatTime, parseTime, sharedStorage, videoIdFromUrl } = await import(chrome.runtime.getURL('common.js'));
   const shared = sharedStorage(chrome); // the job and each video's times (see common.js)
 
   // An older copy may have left its UI behind.
@@ -38,6 +38,7 @@
   let saved = null; // the name of a file that was just saved, shown for a few seconds
   let savedTimer;
   let drag = null; // see "Dragging the band" below
+  let chapters = []; // see "Chapters" below
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -87,7 +88,11 @@
   const status = el('span', 'ymc-status');
   const action = el('div', 'ymc-action'); // Download or the choice, and the tooltip
   action.append(download, choice, tip);
-  root.append(startMark.group, endMark.group, action, status);
+  const chapterGroup = el('div', 'ymc-chapter');
+  const chapterSet = el('button', 'ymc-chapter-set');
+  const chapterMore = el('button', 'ymc-chapter-more');
+  const chapterList = el('div', 'ymc-chapters');
+  root.append(chapterGroup, startMark.group, endMark.group, action, status);
 
   // The band and its handles are siblings on the progress bar rather than nested, so the handles
   // can sit above YouTube's playhead while the band sits below it (see content.css).
@@ -112,6 +117,7 @@
     const issue = problem();
     if (issue) return showNotice(issue, 'error');
     choosing = true;
+    openChapters(false);
     notice = null; // an earlier warning no longer applies
     render();
   });
@@ -123,6 +129,7 @@
   // A click anywhere else closes the choice too.
   function onOutsidePointer(event) {
     if (choosing && !root.contains(event.target)) closeChoice();
+    if (!chapterList.hidden && !chapterGroup.contains(event.target)) openChapters(false);
   }
 
   function lockIcon() {
@@ -305,6 +312,173 @@
     render();
   }
 
+  // Chapters: when the video has them, a button selects the one that's playing, by setting Start and End
+  // to its edges. Those are ordinary times: they can be moved or unlocked as ever. The same click again
+  // brings back the times from before. The arrow next to it lists all chapters; Shift-click there
+  // takes in all from the selected one to that one.
+  let chaptersOf = null; // the video that `chapters` was read for
+  let before = null; // { start, end } from before a chapter was selected
+
+  chapterSet.append(chapterIcon('M4 3.5h8v9.5L8 10.3 4 13z'), el('span', 'ymc-chapter-name', 'Chapter'));
+  chapterMore.append(chapterIcon('M4 9.8 8 6l4 3.8'));
+  chapterMore.title = 'All chapters';
+  chapterGroup.append(chapterSet, chapterMore, chapterList);
+  chapterList.hidden = true;
+  chapterSet.addEventListener('click', () => {
+    const now = player()?.time;
+    if (now == null) return showNotice("Couldn't read the player's time", 'error');
+    const at = chapterAt(chapters, now);
+    selectChapters(at, at);
+  });
+  chapterMore.addEventListener('click', () => openChapters(chapterList.hidden));
+  // The list scrolls, not the page or YouTube's fullscreen view.
+  chapterList.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true });
+
+  function chapterIcon(path) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [name, value] of Object.entries({ viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+    const line = document.createElementNS(ns, 'path');
+    for (const [name, value] of Object.entries({ d: path, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) line.setAttribute(name, value);
+    svg.append(line);
+    return svg;
+  }
+
+  // Asked for once a second until the page has them (see mount()).
+  function readChapters() {
+    if (!videoId || chaptersOf === videoId) return;
+    let answer = null;
+    const listen = (event) => { answer = event.detail; };
+    document.addEventListener('ymc:chapters', listen);
+    document.dispatchEvent(new CustomEvent('ymc:ask-chapters'));
+    document.removeEventListener('ymc:chapters', listen);
+    let read = null;
+    try {
+      read = JSON.parse(answer);
+    } catch {
+      // an old bridge, or none yet
+    }
+    if (read?.videoId !== videoId) return;
+    chaptersOf = videoId;
+    chapters = read.chapters;
+    fillChapters();
+    render();
+  }
+
+  // The selected chapters as [first, last], or null when Start and End aren't on chapter edges.
+  function selectedChapters(duration) {
+    if (!chapters.length || !duration || !draft?.start || !draft?.end) return null;
+    const first = chapters.findIndex((chapter) => formatTime(chapter.start) === draft.start);
+    if (first < 0) return null;
+    const last = chapters.findIndex((_, i) => i >= first && chapterTimes(chapters, first, i, duration).end === draft.end);
+    return last < 0 ? null : [first, last];
+  }
+
+  function selectChapters(first, last) {
+    const duration = player()?.duration;
+    if (!(duration > 0)) return showNotice("Couldn't read the video's length", 'error');
+    const selected = selectedChapters(duration);
+    if (selected?.[0] === first && selected[1] === last) {
+      saveDraft(before ?? { start: '', end: '' });
+      before = null;
+      return;
+    }
+    if (!selected) before = { start: draft?.start ?? '', end: draft?.end ?? '' };
+    saveDraft(chapterTimes(chapters, first, last, duration));
+    if (chapterList.hidden) showNotice(chapters[first].title, 'chapter', 2500); // the open list shows it itself
+  }
+
+  function fillChapters() {
+    openChapters(false);
+    const rows = el('div', 'ymc-chapters-rows');
+    rows.append(...chapters.map((chapter, i) => {
+      const row = el('button', 'ymc-chapters-row');
+      const picture = el(chapter.picture ? 'img' : 'span', 'ymc-chapters-picture');
+      if (chapter.picture) {
+        picture.loading = 'lazy';
+        picture.alt = '';
+        picture.src = chapter.picture;
+      }
+      const text = el('span', 'ymc-chapters-text');
+      text.append(el('span', 'ymc-chapters-title', chapter.title), el('span', 'ymc-chapters-time'));
+      row.append(picture, text);
+      row.addEventListener('click', (event) => {
+        const selected = event.shiftKey && selectedChapters(player()?.duration);
+        if (selected) selectChapters(Math.min(selected[0], i), Math.max(selected[1], i));
+        else selectChapters(i, i);
+      });
+      return row;
+    }));
+    chapterList.replaceChildren(rows, el('div', 'ymc-chapters-hint'));
+  }
+
+  function openChapters(open) {
+    if (open === !chapterList.hidden) return;
+    chapterList.hidden = !open;
+    const playerElement = document.querySelector('#movie_player');
+    playerElement?.classList.toggle('ymc-listing', open); // YouTube's controls stay up (content.css)
+    if (!open) return;
+    choosing = false;
+    render();
+    // Start with the chapter that's playing in the middle.
+    const rows = chapterList.firstElementChild;
+    const current = rows.querySelector('.current');
+    if (current) rows.scrollTop = current.offsetTop - (rows.clientHeight - current.offsetHeight) / 2;
+  }
+
+  // As high as there's room for in the player, or under the buttons below the video. Checked again while
+  // it's open: the player can change size, or go fullscreen.
+  function fitChapters() {
+    const room = position === 'below'
+      ? Math.max(160, window.innerHeight - chapterGroup.getBoundingClientRect().bottom - 60)
+      : Math.max(110, (document.querySelector('#movie_player')?.clientHeight ?? 480) - 130);
+    chapterList.firstElementChild.style.maxHeight = `${Math.min(360, room)}px`;
+  }
+
+  // YouTube draws a video with chapters as pieces with gaps between them, so a time isn't quite where it
+  // would be on a plain timeline. [{ time, x }]: the edges of the pieces, x from 0 to 1.
+  function timelineEdges(duration) {
+    const bar = band.parentElement?.getBoundingClientRect();
+    const plain = [{ time: 0, x: 0 }, { time: duration, x: 1 }];
+    const pieces = band.parentElement?.querySelectorAll('.ytp-chapter-hover-container') ?? [];
+    if (!bar?.width || pieces.length < 2 || pieces.length !== chapters.length) return plain;
+    const edges = [...pieces].flatMap((piece, i) => {
+      const box = piece.getBoundingClientRect();
+      return [{ time: chapters[i].start, x: (box.left - bar.left) / bar.width }, { time: chapters[i + 1]?.start ?? duration, x: (box.right - bar.left) / bar.width }];
+    });
+    return edges.every((edge, i) => !i || (edge.x >= edges[i - 1].x && edge.time >= edges[i - 1].time)) ? edges : plain;
+  }
+
+  // From a time to its x or back, between two edges. Where two pieces meet, a start belongs to the piece
+  // after the gap (`side` 1) and an end to the one before it (`side` 0).
+  function alongTimeline(edges, from, to, value, side = 1) {
+    let i = side ? edges.findLastIndex((edge) => edge[from] <= value) : edges.findIndex((edge) => edge[from] >= value) - 1;
+    i = Math.min(Math.max(i, 0), edges.length - 2);
+    const [a, b] = [edges[i], edges[i + 1]];
+    return a[to] + (b[from] > a[from] ? (value - a[from]) / (b[from] - a[from]) : 0) * (b[to] - a[to]);
+  }
+
+  function renderChapters(duration, now) {
+    chapterGroup.hidden = !chapters.length;
+    if (!chapters.length) return;
+    const at = now == null ? 0 : chapterAt(chapters, now);
+    const selected = drag?.moved ? null : selectedChapters(duration);
+    const here = selected?.[0] === at && selected[1] === at;
+    chapterGroup.classList.toggle('on', !!selected);
+    chapterSet.title = here ? 'Selected. Click again for your own times' : `Select this chapter: ${chapters[at].title}`;
+    if (chapterList.hidden) return;
+    fitChapters();
+    chapterList.lastElementChild.textContent = !selected ? 'Click a chapter to select it' : selected[0] === selected[1]
+      ? 'Shift-click another to select everything up to it'
+      : `${selected[1] - selected[0] + 1} chapters selected · ${formatTime(parseTime(draft.end) - parseTime(draft.start))} long`;
+    for (const [i, row] of [...chapterList.firstElementChild.children].entries()) {
+      row.classList.toggle('current', i === at);
+      row.classList.toggle('selected', !!selected && i >= selected[0] && i <= selected[1]);
+      const end = chapters[i + 1]?.start ?? duration;
+      row.querySelector('.ymc-chapters-time').textContent = `${formatTime(chapters[i].start)}${end ? ` · ${formatTime(Math.round(end - chapters[i].start))} long` : ''}`;
+    }
+  }
+
   function nudge(field, delta) {
     const { [field]: value } = marks();
     if (value == null || Number.isNaN(value)) return;
@@ -418,7 +592,7 @@
     drag = {
       mode, duration, start, end, moved: false, x0: event.clientX, y0: event.clientY,
       width: bar.width, barTop: bar.top, barLeft: bar.left, playing: !!player()?.playing, lastSeek: 0,
-      follow, fine: FINE_STEPS.filter((fine) => fine.step < follow),
+      edges: timelineEdges(duration), follow, fine: FINE_STEPS.filter((fine) => fine.step < follow),
       anchor: { x: event.clientX, level: 0, start, end }, // re-set whenever the step size changes
     };
   }
@@ -444,14 +618,16 @@
     // here whenever it changes so nothing jumps.
     const above = drag.barTop - event.clientY;
     const level = drag.fine.filter((fine) => above >= fine.above).length;
-    const step = level ? drag.fine[level - 1].step : drag.follow;
     if (level !== drag.anchor.level) {
       drag.anchor = { x: event.clientX, level, start: drag.start, end: drag.end };
       for (const [i, line] of [...levels.children].entries()) line.classList.toggle('current', i === level - 1);
     }
 
     const { mode, duration, anchor } = drag;
-    const delta = (event.clientX - anchor.x) * step;
+    const dx = event.clientX - anchor.x;
+    const dragged = mode === 'end' ? anchor.end : anchor.start;
+    const from = alongTimeline(drag.edges, 'time', 'x', dragged, mode === 'end' ? 0 : 1);
+    const delta = level ? dx * drag.fine[level - 1].step : alongTimeline(drag.edges, 'x', 'time', from + dx / drag.width) - dragged;
     const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
     if (mode === 'start') {
       drag.start = clamp(anchor.start + delta, 0, anchor.end - 0.1);
@@ -492,7 +668,7 @@
       saveDraft({ start: formatTime(finished.start), end: formatTime(finished.end) });
     } else if (event.type === 'pointerup' && finished.mode === 'move') {
       const bar = band.parentElement.getBoundingClientRect();
-      seek(((event.clientX - bar.left) / bar.width) * finished.duration);
+      seek(alongTimeline(timelineEdges(finished.duration), 'x', 'time', (event.clientX - bar.left) / bar.width));
     }
   }
 
@@ -525,7 +701,8 @@
       return;
     }
 
-    const { start, end, startSet, endSet, duration } = marks();
+    const { start, end, startSet, endSet, duration, now } = marks();
+    renderChapters(duration, now);
     renderMark(startMark, start, startSet);
     renderMark(endMark, end, endSet);
 
@@ -535,8 +712,9 @@
     for (const part of timelineParts) part.hidden = !(startSet || endSet) || !valid;
     band.classList.toggle('dragging', !!drag?.moved);
     if (!band.hidden) {
-      const left = (start / duration) * 100;
-      const right = (Math.min(end, duration) / duration) * 100;
+      const edges = timelineEdges(duration);
+      const left = alongTimeline(edges, 'time', 'x', start) * 100;
+      const right = alongTimeline(edges, 'time', 'x', Math.min(end, duration), 0) * 100;
       band.style.left = `${left}%`;
       band.style.width = `${right - left}%`;
       startHandle.style.left = `${left}%`;
@@ -576,7 +754,7 @@
 
   // Live points follow playback and scrubbing; the band also needs the video's length.
   function onTime(event) {
-    if (event.type === 'durationchange' || !draft?.start || !draft?.end) render();
+    if (event.type === 'durationchange' || !draft?.start || !draft?.end || chapters.length) render();
   }
 
   // Puts the buttons where the popup's Position setting says, and the band on the timeline.
@@ -586,6 +764,7 @@
   //  - below: under the player, above the video's title, always visible
   function mount() {
     if (dead) return;
+    readChapters();
     const player = document.querySelector('#movie_player');
     const bar = player?.querySelector('.ytp-progress-bar');
     for (const part of timelineParts) {
@@ -594,6 +773,8 @@
     if (player && corner.parentElement !== player) player.append(corner);
 
     root.className = `ymc-root ymc-${position}${arrowsOnHover ? '' : ' ymc-arrows-always'}`;
+    // A small player's control bar has no room for the word "Chapter", only for its icon.
+    root.classList.toggle('ymc-narrow', position === 'bar' && !(player?.clientWidth >= 1100));
     if (position === 'bar') {
       const right = player?.querySelector('.ytp-chrome-controls > .ytp-right-controls');
       if (right && root.nextElementSibling !== right) right.before(root);
@@ -613,6 +794,10 @@
       finishEdit(false);
       videoId = id;
       drag = null;
+      chapters = [];
+      chaptersOf = null;
+      before = null;
+      openChapters(false);
       draft = id ? (await shared.get(`draft:${id}`))[`draft:${id}`] ?? null : null;
     }
     mount();
@@ -622,7 +807,8 @@
   const tick = setInterval(() => {
     if (superseded()) return teardown();
     mount();
-    if (position === 'below') render(); // picks up ads starting and ending
+    // Below the video: picks up ads starting and ending. The list and the band: the player changing size.
+    if (position === 'below' || !chapterList.hidden || !band.hidden) render();
   }, 1000);
 
   const mediaEvents = ['timeupdate', 'seeking', 'seeked', 'durationchange'];
@@ -643,7 +829,7 @@
     corner.remove();
     scrub.remove();
     levels.remove();
-    document.querySelector('#movie_player')?.classList.remove('ymc-dragging', 'ymc-editing');
+    document.querySelector('#movie_player')?.classList.remove('ymc-dragging', 'ymc-editing', 'ymc-listing');
     for (const part of timelineParts) part.remove();
   }
 

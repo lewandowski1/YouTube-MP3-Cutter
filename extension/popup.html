@@ -52,6 +52,18 @@
       </div>
     </div>
 
+    <!-- Only on a video with chapters: the one that's playing (see "chapters" in popup.js). -->
+    <button id="chapter" type="button" class="chapter" hidden>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M4 3.5h8v9.5L8 10.3 4 13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="chapter-text">
+        <span id="chapter-label" class="chapter-label"></span>
+        <span id="chapter-name" class="chapter-name"></span>
+      </span>
+      <span id="chapter-time" class="chapter-time"></span>
+    </button>
+
     <div id="clip-hint" class="hint" aria-live="polite"></div>
 
     <div class="segmented formats" role="radiogroup" aria-label="Format">
