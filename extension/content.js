@@ -426,12 +426,16 @@
     if (current) rows.scrollTop = current.offsetTop - (rows.clientHeight - current.offsetHeight) / 2;
   }
 
-  // As high as there's room for in the player, or under the buttons below the video. Checked again while
-  // it's open: the player can change size, or go fullscreen.
+  // As high as there's room for between the buttons and the top of the player, or under the buttons below
+  // the video. Checked again while it's open: the player can change size, or go fullscreen.
   function fitChapters() {
+    const group = chapterGroup.getBoundingClientRect();
+    const top = document.querySelector('#movie_player')?.getBoundingClientRect().top ?? 0;
+    // Not for the rows: the gap to the buttons (content.css), the line at the bottom, the rows' own
+    // padding (12) and a little air at the top (8).
     const room = position === 'below'
-      ? Math.max(160, window.innerHeight - chapterGroup.getBoundingClientRect().bottom - 60)
-      : Math.max(110, (document.querySelector('#movie_player')?.clientHeight ?? 480) - 130);
+      ? Math.max(160, window.innerHeight - group.bottom - 60)
+      : Math.max(90, group.top - top - (position === 'video' ? 10 : 26) - chapterList.lastElementChild.offsetHeight - 20);
     chapterList.firstElementChild.style.maxHeight = `${Math.min(360, room)}px`;
   }
 
@@ -467,10 +471,10 @@
     chapterGroup.classList.toggle('on', !!selected);
     chapterSet.title = here ? 'Selected. Click again for your own times' : `Select this chapter: ${chapters[at].title}`;
     if (chapterList.hidden) return;
-    fitChapters();
     chapterList.lastElementChild.textContent = !selected ? 'Click a chapter to select it' : selected[0] === selected[1]
       ? 'Shift-click another to select everything up to it'
       : `${selected[1] - selected[0] + 1} chapters selected · ${formatTime(parseTime(draft.end) - parseTime(draft.start))} long`;
+    fitChapters();
     for (const [i, row] of [...chapterList.firstElementChild.children].entries()) {
       row.classList.toggle('current', i === at);
       row.classList.toggle('selected', !!selected && i >= selected[0] && i <= selected[1]);
